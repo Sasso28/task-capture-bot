@@ -1,0 +1,56 @@
+// Turning an item into text: the Drive markdown file, its filename, the calendar event,
+// and the Telegram confirmation line.
+
+import { TZ, fmtBrussels } from './dates.js';
+
+// One row per item, fields as columns. The title is shown once, as the heading.
+const TABLE_COLUMNS = ['Id', 'Category', 'Goal', 'Due date', 'Priority', 'Comments'];
+
+export function markdown(item, id) {
+  const isTodo = item.category === 'To do';
+  const due = isTodo && item.due_date
+    ? `${item.due_date}${item.due_time ? ' ' + item.due_time : ''}`
+    : '';
+  const cells = [
+    id,
+    item.category,
+    item.action || item.title,
+    due,
+    isTodo ? item.priority || '' : '',
+    item.comments || '',
+  ];
+
+  const esc = (v) => String(v ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ').trim();
+  const table = [
+    '| ' + TABLE_COLUMNS.join(' | ') + ' |',
+    '|' + TABLE_COLUMNS.map(() => ' --- ').join('|') + '|',
+    '| ' + cells.map(esc).join(' | ') + ' |',
+  ].join('\n');
+
+  return [`# ${item.title}`, '', table, ''].join('\n');
+}
+
+export function slug(title) {
+  return (title || 'item').replace(/[\\/:*?"<>|\r\n]/g, '').trim().slice(0, 60) || 'item';
+}
+
+export function eventBody(item, id, p) {
+  return {
+    summary: `[${item.priority}] ${item.title}`,
+    description: `${item.action}\n\n${item.body || ''}\n\nTask ID: ${id}`,
+    start: { dateTime: new Date(p.alertUtc).toISOString(), timeZone: TZ },
+    end: { dateTime: new Date(p.endUtc).toISOString(), timeZone: TZ },
+  };
+}
+
+// Confirmation text sent back to Telegram after a save or edit.
+export function describe(saved) {
+  const i = saved.item;
+  let s = `✅ [${saved.id}] ${i.category}: ${i.title}`;
+  if (i.category === 'To do') {
+    s += `\nDue ${i.due_date}${i.due_time ? ' ' + i.due_time : ' (09:00)'} · ${i.priority} · ${i.action}`;
+    s += `\nReminder: ${fmtBrussels(saved.plan.alertUtc)}`;
+  }
+  if (i.comments) s += `\nNote: ${i.comments}`;
+  return s;
+}

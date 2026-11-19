@@ -1,0 +1,25 @@
+// Code-side checks so a "To do" can never be saved without its required fields.
+
+import { CATEGORIES } from './prompt.js';
+
+export function validate(p) {
+  const items = (p.items || []).filter((i) => CATEGORIES.includes(i.category));
+  const questions = [];
+  for (const i of items) {
+    if (i.category !== 'To do') continue;
+    if (!i.due_date) questions.push(`When is "${i.title}" due?`);
+    if (!i.priority) questions.push(`What priority is "${i.title}" (High, Medium or Low)?`);
+    if (!i.action) questions.push(`What is the action for "${i.title}"?`);
+  }
+  if (p.category_clear === false) {
+    questions.push('Which category should this go in: Ideas, To do, or Things to study?');
+  }
+  // Model-written questions are a fallback only, so they never duplicate the questions above.
+  if (!questions.length && p.questions?.length) questions.push(...p.questions);
+
+  const unique = [...new Set(questions)];
+  if (p.status === 'clarify' || unique.length) {
+    return { status: 'clarify', questions: unique.length ? unique : ['Can you give me more detail?'] };
+  }
+  return { status: 'ok', items };
+}

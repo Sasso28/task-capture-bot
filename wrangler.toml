@@ -1,0 +1,14 @@
+name = "task-capture-bot"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# D1 binding used by src/db.js as env["task-capture-binding"].
+# TODO: fill in from the Cloudflare dashboard (Workers & Pages -> D1) or `wrangler d1 list`.
+[[d1_databases]]
+binding = "task-capture-binding"
+database_name = "REPLACE_WITH_DATABASE_NAME"
+database_id = "REPLACE_WITH_DATABASE_ID"
+
+# Secrets are set with `wrangler secret put <NAME>`, not here:
+#   TELEGRAM_BOT_TOKEN, TELEGRAM_USER_ID, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
+#   GOOGLE_REFRESH_TOKEN, ANTHROPIC_API_KEY

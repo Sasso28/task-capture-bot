@@ -12,9 +12,14 @@ INPUT
 
 OUTPUT
 Return ONLY a JSON object, with no other text:
-{"status":"ok"|"clarify","items":[{"category":"To do"|"Ideas"|"Things to study","category_clear":true|false,"title":"...","body":"...","priority":null|"High"|"Medium"|"Low","action":null|"...","due_date":null|"YYYY-MM-DD","due_time":null|"HH:MM","comments":null|"..."}]}
+{"status":"ok"|"clarify","items":[{"category":"To do"|"Ideas"|"Things to study","category_clear":true|false,"title":"...","body":"...","priority":null|"High"|"Medium"|"Low","action":null|"...","due_date":null|"YYYY-MM-DD","due_time":null|"HH:MM","comments":null|"...","topic":"..."}]}
 
 Use these category labels exactly. Do not write questions. The app asks for missing information.
+
+TOPIC (per item)
+- The input lists EXISTING TOPICS per category as "key | name". For each item, set "topic" to the key of the existing topic in that item's category that fits best. Copy the key exactly.
+- If no existing topic fits, set "topic" to a new short name (2 to 4 words) in the language of the message, for example "Climate change books".
+- Each item has exactly one topic. Never change the category to fit a topic.
 
 CATEGORIES (decide per item)
 - "To do": the user must take an action, such as find, buy, call, book, send, renew or check.
@@ -54,12 +59,12 @@ EDITING AN EXISTING ITEM
 EXAMPLES
 Input: Today: 2026-11-10
 Message: Find books about climate change
-Output: {"status":"clarify","items":[{"category":"To do","category_clear":true,"title":"Find books about climate change","body":"","priority":null,"action":"Find books about climate change","due_date":null,"due_time":null,"comments":null}]}
+Output: {"status":"clarify","items":[{"category":"To do","category_clear":true,"title":"Find books about climate change","body":"","priority":null,"action":"Find books about climate change","due_date":null,"due_time":null,"comments":null,"topic":"climate change books"}]}
 
 Input: Today: 2026-11-10
 Message: What if the office had a bike library?
-Output: {"status":"ok","items":[{"category":"Ideas","category_clear":true,"title":"Office bike library","body":"What if the office had a bike library?","priority":null,"action":null,"due_date":null,"due_time":null,"comments":null}]}
+Output: {"status":"ok","items":[{"category":"Ideas","category_clear":true,"title":"Office bike library","body":"What if the office had a bike library?","priority":null,"action":null,"due_date":null,"due_time":null,"comments":null,"topic":"office bike library"}]}
 
 Input: Today: 2026-11-10
 Message: Send the invoice to Marta by 15 January 2027 at 10:00. High priority.
-Output: {"status":"ok","items":[{"category":"To do","category_clear":true,"title":"Send invoice to Marta","body":"","priority":"High","action":"Send the invoice to Marta","due_date":"2027-01-15","due_time":"10:00","comments":null}]}`;
+Output: {"status":"ok","items":[{"category":"To do","category_clear":true,"title":"Send invoice to Marta","body":"","priority":"High","action":"Send the invoice to Marta","due_date":"2027-01-15","due_time":"10:00","comments":null,"topic":"invoices"}]}`;

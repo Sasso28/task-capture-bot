@@ -3,8 +3,11 @@
 import { MODEL, SYSTEM } from './prompt.js';
 import { validate } from './validate.js';
 
-export async function extract(env, text, today, existing) {
-  let userContent = `Today (Europe/Brussels): ${today}\n\nMessage:\n${text}`;
+export async function extract(env, text, today, existing, topicsByCategory = {}) {
+  const topicLines = Object.entries(topicsByCategory)
+    .map(([cat, list]) => `${cat}:\n` + (list.length ? list.map((t) => `  ${t.topic_key} | ${t.display_name}`).join('\n') : '  (none yet)'))
+    .join('\n');
+  let userContent = `Today (Europe/Brussels): ${today}\n\nEXISTING TOPICS\n${topicLines}\n\nMessage:\n${text}`;
   if (existing) {
     userContent += `\n\nExisting item to update:\n${JSON.stringify(existing)}\n\nApply the instruction above to this item. Return exactly one item in "items".`;
   }

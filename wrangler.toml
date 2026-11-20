@@ -6,8 +6,8 @@ compatibility_date = "2026-11-01"
 # TODO: fill in from the Cloudflare dashboard (Workers & Pages -> D1) or `wrangler d1 list`.
 [[d1_databases]]
 binding = "task-capture-binding"
-database_name = "REPLACE_WITH_DATABASE_NAME"
-database_id = "REPLACE_WITH_DATABASE_ID"
+database_name = "task-capture-db"
+database_id = "1d6f028d-23b3-44e7-9cd1-8d6b283b1e1c"
 
 # Secrets are set with `wrangler secret put <NAME>`, not here:
 #   TELEGRAM_BOT_TOKEN, TELEGRAM_USER_ID, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,

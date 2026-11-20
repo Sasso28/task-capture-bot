@@ -17,6 +17,13 @@ export async function ensureSchema(env) {
       'CREATE TABLE IF NOT EXISTS pending (id INTEGER PRIMARY KEY CHECK (id = 1), original TEXT NOT NULL, questions TEXT NOT NULL, expires_at INTEGER NOT NULL)'
     ),
   ]);
+  await db(env).batch([
+    db(env).prepare(
+      'CREATE TABLE IF NOT EXISTS topic_parts (category TEXT NOT NULL, topic_key TEXT NOT NULL, part INTEGER NOT NULL, display_name TEXT NOT NULL, drive_file_id TEXT NOT NULL, item_count INTEGER NOT NULL DEFAULT 0, size_bytes INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (category, topic_key, part))'
+    ),
+    db(env).prepare('CREATE TABLE IF NOT EXISTS item_locations (item_id TEXT PRIMARY KEY, category TEXT NOT NULL, topic_key TEXT NOT NULL, part INTEGER NOT NULL)'),
+    db(env).prepare('CREATE TABLE IF NOT EXISTS topic_locks (topic_id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)'),
+  ]);
   schemaReady = true;
 }
 
@@ -81,4 +88,63 @@ export async function setPending(env, original, questions, expiresAt) {
 
 export async function clearPending(env) {
   await db(env).prepare('DELETE FROM pending WHERE id = 1').run();
+}
+
+// ---------- topic_parts (one row per Drive topic file part) ----------
+
+export async function listPartsByCategory(env, category) {
+  const res = await db(env).prepare('SELECT * FROM topic_parts WHERE category = ? ORDER BY topic_key, part').bind(category).all();
+  return res.results || [];
+}
+
+// For the extraction prompt: one entry per topic (part 1 carries the display name).
+export async function listTopicNames(env) {
+  const res = await db(env).prepare('SELECT category, topic_key, display_name FROM topic_parts WHERE part = 1 ORDER BY category, topic_key').all();
+  return res.results || [];
+}
+
+export async function upsertPart(env, { category, topicKey, part, displayName, fileId, itemCount, sizeBytes }) {
+  await db(env)
+    .prepare('INSERT OR REPLACE INTO topic_parts (category, topic_key, part, display_name, drive_file_id, item_count, size_bytes) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .bind(category, topicKey, part, displayName, fileId, itemCount, sizeBytes)
+    .run();
+}
+
+export async function deletePart(env, category, topicKey, part) {
+  await db(env).prepare('DELETE FROM topic_parts WHERE category = ? AND topic_key = ? AND part = ?').bind(category, topicKey, part).run();
+}
+
+// ---------- item_locations (which topic part holds each item) ----------
+
+export async function getItemLocation(env, itemId) {
+  return db(env).prepare('SELECT * FROM item_locations WHERE item_id = ?').bind(itemId).first();
+}
+
+export async function setItemLocation(env, { itemId, category, topicKey, part }) {
+  await db(env)
+    .prepare('INSERT OR REPLACE INTO item_locations (item_id, category, topic_key, part) VALUES (?, ?, ?, ?)')
+    .bind(itemId, category, topicKey, part)
+    .run();
+}
+
+export async function deleteItemLocation(env, itemId) {
+  await db(env).prepare('DELETE FROM item_locations WHERE item_id = ?').bind(itemId).run();
+}
+
+// ---------- topic_locks (serializes writes to one topic) ----------
+
+// Returns a token when the lock was taken, or null when another write holds it.
+export async function acquireLock(env, topicId, ttlMs = 30000) {
+  const now = Date.now();
+  await db(env).prepare('DELETE FROM topic_locks WHERE topic_id = ? AND expires_at < ?').bind(topicId, now).run();
+  const token = now + ttlMs;
+  const res = await db(env)
+    .prepare('INSERT OR IGNORE INTO topic_locks (topic_id, expires_at) VALUES (?, ?)')
+    .bind(topicId, token)
+    .run();
+  return res.meta.changes > 0 ? token : null;
+}
+
+export async function releaseLock(env, topicId, token) {
+  await db(env).prepare('DELETE FROM topic_locks WHERE topic_id = ? AND expires_at = ?').bind(topicId, token).run();
 }

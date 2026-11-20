@@ -54,3 +54,16 @@ export function describe(saved) {
   if (i.comments) s += `\nNote: ${i.comments}`;
   return s;
 }
+
+// One item as a section inside a topic file. The heading carries the ID so edits and deletes can find it.
+export function sectionMarkdown(item, id) {
+  const lines = [`## [${id}] ${item.title}`];
+  if (item.category === 'To do') {
+    lines.push(`- Action: ${item.action || item.title}`);
+    lines.push(`- Due: ${item.due_date}${item.due_time ? ' ' + item.due_time : ''}`);
+    lines.push(`- Priority: ${item.priority || ''}`);
+  }
+  if (item.body) lines.push('', item.body);
+  if (item.comments) lines.push('', `Comments: ${item.comments}`);
+  return lines.join('\n') + '\n\n';
+}

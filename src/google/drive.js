@@ -46,3 +46,14 @@ export async function trashFile(token, fileId) {
     body: JSON.stringify({ trashed: true }),
   });
 }
+
+// Plain text content of a file (used for topic files).
+export async function readFile(token, fileId) {
+  const r = await fetch(`${DRIVE}/${fileId}?alt=media`, { headers: { authorization: `Bearer ${token}` } });
+  if (!r.ok) {
+    const err = new Error(`Google ${r.status} read file: ${await r.text()}`);
+    err.status = r.status;
+    throw err;
+  }
+  return r.text();
+}

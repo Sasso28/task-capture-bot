@@ -1,12 +1,14 @@
 // Message router and command handlers: /help, /edit, /delete, exit//cancel, and plain captures.
 
 import { send } from './telegram.js';
+import { CATEGORIES } from './prompt.js';
+import { resolveTopic } from './topics.js';
 import { todayBrussels } from './dates.js';
 import { extract } from './extract.js';
 import { describe } from './format.js';
 import { accessToken } from './google/auth.js';
 import { saveItem, editItem, deleteItem } from './items.js';
-import { findItem, getPending, setPending, clearPending } from './db.js';
+import { findItem, getPending, setPending, clearPending, listTopicNames } from './db.js';
 
 const CLARIFY_TTL_MS = 24 * 3600 * 1000;
 
@@ -16,6 +18,15 @@ Commands:
 /edit ID instruction: change a saved item
 /delete ID: remove an item (the Drive file goes to trash and the reminder is cancelled)
 exit (or /cancel): drop a question I'm waiting on, without saving anything`;
+
+// Existing topics per category, for the extraction prompt.
+async function topicsByCategory(env) {
+  const out = Object.fromEntries(CATEGORIES.map((c) => [c, []]));
+  for (const r of await listTopicNames(env)) {
+    if (out[r.category]) out[r.category].push({ topic_key: r.topic_key, display_name: r.display_name });
+  }
+  return out;
+}
 
 const bullets = (questions) => questions.map((q) => `• ${q}`).join('\n');
 
@@ -47,7 +58,7 @@ async function handleCapture(env, chatId, text) {
   }
 
   const today = todayBrussels();
-  const result = await extract(env, input, today);
+  const result = await extract(env, input, today, undefined, await topicsByCategory(env));
 
   if (result.status === 'clarify') {
     await setPending(env, input, result.questions, Date.now() + CLARIFY_TTL_MS);
@@ -63,7 +74,10 @@ async function handleCapture(env, chatId, text) {
 
   const token = await accessToken(env);
   const saved = [];
-  for (const item of result.items) saved.push(await saveItem(env, token, item, today));
+  for (const item of result.items) {
+    const topic = await resolveTopic(env, item.category, item.topic, item.title);
+    saved.push(await saveItem(env, token, item, today, topic));
+  }
   return send(env, chatId, saved.map(describe).join('\n\n'));
 }
 
@@ -88,7 +102,7 @@ async function handleEdit(env, chatId, text) {
   if (!row) return send(env, chatId, `No item with ID ${id}.`);
 
   const today = todayBrussels();
-  const result = await extract(env, instruction, today, JSON.parse(row.data));
+  const result = await extract(env, instruction, today, JSON.parse(row.data), await topicsByCategory(env));
   if (result.status === 'clarify') {
     return send(
       env,
@@ -99,6 +113,8 @@ async function handleEdit(env, chatId, text) {
   if (result.items.length !== 1) return send(env, chatId, 'That edit did not produce exactly one item. Try a simpler change.');
 
   const token = await accessToken(env);
-  const saved = await editItem(env, token, row, result.items[0], today);
+  const updated = result.items[0];
+  const topic = await resolveTopic(env, updated.category, updated.topic, updated.title);
+  const saved = await editItem(env, token, row, updated, today, topic);
   return send(env, chatId, '✏️ Updated\n' + describe(saved));
 }

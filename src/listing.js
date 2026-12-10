@@ -60,11 +60,14 @@ export function itemLine(r, now, withCategory = false) {
       parts.push(due(r));
       if (r.item.priority) parts.push(r.item.priority);
     }
-  } else if (r.topic && !withCategory) {
-    parts.push(r.topic);
+  } else {
+    if (r.topic && !withCategory) parts.push(r.topic);
+    // Study items and goals have a status too (/doing, /done).
+    if (r.status === 'in_progress') parts.push('in progress');
+    if (isDone(r)) parts.push(`done ${r.done_at || ''}`.trim());
   }
   let prefix = '';
-  if (isTodo(r) && isDone(r)) prefix = '✔️ ';
+  if (isDone(r)) prefix = '✔️ ';
   else if (isTodo(r) && dueUtc(r) < now) prefix = '⚠️ ';
   return prefix + parts.join(' · ');
 }

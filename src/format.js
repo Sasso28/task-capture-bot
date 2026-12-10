@@ -60,20 +60,26 @@ export function describe(saved) {
     if (saved.doneAt) s += `\nDone ${saved.doneAt}`;
     else if (saved.plan) s += `\nReminder: ${fmtBrussels(saved.plan.alertUtc)}`;
   }
+  if (i.category === 'Goals' && i.target_date) s += `\nTarget date: ${i.target_date}`;
+  if (saved.goal) s += `\n→ Goal [${saved.goal.id}] ${saved.goal.title}`;
   if (i.comments) s += `\nNote: ${i.comments}`;
   return s;
 }
 
 // One item as a section inside a topic file. The heading carries the ID so edits and deletes can find it.
-// doneAt (optional): the Brussels date a To do was marked done.
-export function sectionMarkdown(item, id, doneAt = null) {
+// doneAt (optional): the Brussels date the item was marked done.
+// extra: more "- ..." lines after the fields, such as a goal's progress.
+export function sectionMarkdown(item, id, doneAt = null, extra = []) {
   const lines = [`## [${id}] ${item.title}`];
   if (item.category === 'To do') {
     lines.push(`- Action: ${item.action || item.title}`);
     lines.push(`- Due: ${item.due_date}${item.due_time ? ' ' + item.due_time : ''}`);
     lines.push(`- Priority: ${item.priority || ''}`);
-    if (doneAt) lines.push(`- Status: Done ${doneAt}`);
   }
+  if (item.category === 'Goals' && item.target_date) lines.push(`- Target date: ${item.target_date}`);
+  if (item.goal) lines.push(`- Goal: [${item.goal}]`);
+  if (doneAt) lines.push(`- Status: Done ${doneAt}`);
+  lines.push(...extra);
   if (item.body) lines.push('', item.body);
   if (item.comments) lines.push('', `Comments: ${item.comments}`);
   return lines.join('\n') + '\n\n';

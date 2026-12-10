@@ -7,19 +7,28 @@ import { todayBrussels } from './dates.js';
 import { extract } from './extract.js';
 import { describe } from './format.js';
 import { accessToken } from './google/auth.js';
-import { saveItem, editItem, deleteItem, setStatus } from './items.js';
-import { findItem, getPending, setPending, clearPending, listTopicNames, listItemsWithTopics } from './db.js';
+import { saveItem, editItem, deleteItem, setStatus, linkItem } from './items.js';
+import { findItem, getPending, setPending, clearPending, listTopicNames, listItemsWithTopics, listActiveGoals, listLinkedItems, setItemData } from './db.js';
 import { parseListMode, buildList, buildSearch } from './listing.js';
+import { GOALS, LINKABLE, STATUS_CATEGORIES, activeGoals, cleanGoalLink, goalListLine, goalDetail, refreshGoal } from './goals.js';
 
 const CLARIFY_TTL_MS = 24 * 3600 * 1000;
 
-const HELP = `Send me a task, idea or thing to study, in English or Spanish.
+const HELP = `Send me a task, idea, thing to study or goal, in English or Spanish.
+
+Goals:
+/goals: your active goals and their progress
+/goal ID: one goal with its linked items
+/link ITEM GOAL: link a to-do or study item to a goal
+/unlink ITEM: remove an item's goal link
+/progress GOAL 40: set progress by hand, for a goal with nothing linked
 
 Commands:
 /list: open to-dos, soonest due first (also /list ideas, study, done or all)
 /search words: find saved items that contain all the words
-/done ID: mark a to-do done (its Calendar event gets a ✅)
-/undone ID: reopen a to-do
+/done ID: mark a to-do, study item or goal done (a to-do's Calendar event gets a ✅)
+/doing ID: mark a study item in progress
+/undone ID: reopen a to-do, study item or goal
 /edit ID instruction: change a saved item
 /delete ID: remove an item (the Drive file goes to trash and the reminder is cancelled)
 exit (or /cancel): drop a question I'm waiting on, without saving anything`;
@@ -51,6 +60,12 @@ export async function handleMessage(env, msg) {
   if (text.startsWith('/delete')) return handleDelete(env, chatId, text);
   if (text.startsWith('/edit')) return handleEdit(env, chatId, text);
   if (/^(exit|\/cancel)$/i.test(text)) return handleCancel(env, chatId);
+  if (cmd === '/doing') return handleStatus(env, chatId, arg, 'in_progress');
+  if (cmd === '/goals') return handleGoals(env, chatId);
+  if (cmd === '/goal') return handleGoal(env, chatId, text);
+  if (cmd === '/link') return handleLink(env, chatId, text);
+  if (cmd === '/unlink') return handleUnlink(env, chatId, text);
+  if (cmd === '/progress') return handleProgress(env, chatId, text);
   return handleCapture(env, chatId, text);
 }
 
@@ -70,7 +85,8 @@ async function handleCapture(env, chatId, text) {
   }
 
   const today = todayBrussels();
-  const result = await extract(env, input, today, undefined, await topicsByCategory(env));
+  const goals = await activeGoals(env);
+  const result = await extract(env, input, today, undefined, await topicsByCategory(env), goals);
 
   if (result.status === 'clarify') {
     await setPending(env, input, result.questions, Date.now() + CLARIFY_TTL_MS);
@@ -86,7 +102,9 @@ async function handleCapture(env, chatId, text) {
 
   const token = await accessToken(env);
   const saved = [];
+  const goalIds = goals.map((g) => g.id);
   for (const item of result.items) {
+    item.goal = cleanGoalLink(item, goalIds);
     const topic = await resolveTopic(env, item.category, item.topic, item.title);
     saved.push(await saveItem(env, token, item, today, topic));
   }
@@ -114,7 +132,8 @@ async function handleEdit(env, chatId, text) {
   if (!row) return send(env, chatId, `No item with ID ${id}.`);
 
   const today = todayBrussels();
-  const result = await extract(env, instruction, today, JSON.parse(row.data), await topicsByCategory(env));
+  const goals = (await activeGoals(env)).filter((g) => g.id !== id);
+  const result = await extract(env, instruction, today, JSON.parse(row.data), await topicsByCategory(env), goals);
   if (result.status === 'clarify') {
     return send(
       env,
@@ -126,6 +145,13 @@ async function handleEdit(env, chatId, text) {
 
   const token = await accessToken(env);
   const updated = result.items[0];
+  updated.goal = cleanGoalLink(updated, goals.map((g) => g.id));
+  if (row.category === GOALS && updated.category !== GOALS) {
+    return send(env, chatId, `[${id}] is a goal. Delete it with /delete ${id} if you no longer need it.`);
+  }
+  // The manual progress is not part of what Claude returns, so it is kept from the saved goal.
+  const before = JSON.parse(row.data);
+  if (updated.category === GOALS && Number.isFinite(before.progress)) updated.progress = before.progress;
   const topic = await resolveTopic(env, updated.category, updated.topic, updated.title);
   const saved = await editItem(env, token, row, updated, today, topic);
   return send(env, chatId, '✏️ Updated\n' + describe(saved));
@@ -142,26 +168,104 @@ async function handleSearch(env, chatId, query) {
   return send(env, chatId, buildSearch(await listItemsWithTopics(env), query));
 }
 
-// status: 'done' for /done, 'open' for /undone.
+const STATUS_USAGE = { done: 'Usage: /done ID', open: 'Usage: /undone ID', in_progress: 'Usage: /doing ID' };
+
+// status: 'done' for /done, 'open' for /undone, 'in_progress' for /doing.
 async function handleStatus(env, chatId, arg, status) {
-  const usage = status === 'done' ? 'Usage: /done ID' : 'Usage: /undone ID';
+  const usage = STATUS_USAGE[status];
   const id = (arg.split(/\s+/)[0] || '').toUpperCase();
   if (!id) return send(env, chatId, usage);
   const row = await findItem(env, id);
   if (!row) return send(env, chatId, `No item with ID ${id}.`);
-  if (row.category !== 'To do') return send(env, chatId, `[${id}] is in ${row.category}. Only to-dos can be marked done.`);
+  if (status === 'in_progress' && row.category !== 'Things to study') {
+    return send(env, chatId, `[${id}] is in ${row.category}. Only study items can be marked in progress.`);
+  }
+  if (!STATUS_CATEGORIES.includes(row.category)) {
+    return send(env, chatId, `[${id}] is in ${row.category}. Only to-dos, study items and goals can be marked done.`);
+  }
   const current = row.status || 'open';
   if (current === status) {
-    return send(env, chatId, status === 'done' ? `[${id}] ${row.title} is already done.` : `[${id}] ${row.title} is already open.`);
+    const word = { done: 'done', open: 'open', in_progress: 'in progress' }[status];
+    return send(env, chatId, `[${id}] ${row.title} is already ${word}.`);
   }
 
   const token = await accessToken(env);
   const today = todayBrussels();
   const updated = await setStatus(env, token, row, status, today);
+  let msg;
   if (status === 'done') {
     const note = updated.event_id ? ' Its Calendar event is marked ✅.' : '';
-    return send(env, chatId, `✔️ Done: [${id}] ${row.title}.${note}`);
+    msg = `✔️ Done: [${id}] ${row.title}.${note}`;
+  } else if (status === 'in_progress') {
+    msg = `▶️ In progress: [${id}] ${row.title}.`;
+  } else {
+    const note = updated.event_id && !row.event_id ? ' A new reminder is set.' : '';
+    msg = `↩️ Reopened [${id}] ${row.title}.${note}`;
   }
-  const note = updated.event_id && !row.event_id ? ' A new reminder is set.' : '';
-  return send(env, chatId, `↩️ Reopened [${id}] ${row.title}.${note}`);
+  // A linked item moves its goal's progress, so show where the goal stands now.
+  const goal = row.goal_id ? await findGoal(env, row.goal_id) : null;
+  if (goal) msg += '\n\n' + goalListLine(goal, await listLinkedItems(env, goal.id));
+  return send(env, chatId, msg);
+}
+
+const idArg = (text, n) => (text.split(/\s+/)[n] || '').toUpperCase();
+
+async function handleGoals(env, chatId) {
+  const goals = await listActiveGoals(env);
+  if (!goals.length) return send(env, chatId, 'You have no active goals. Send one, like "I want to pass the AWS exam by June".');
+  const lines = [];
+  for (const g of goals) lines.push(goalListLine(g, await listLinkedItems(env, g.id)));
+  return send(env, chatId, lines.join('\n\n'));
+}
+
+async function findGoal(env, id) {
+  const row = id ? await findItem(env, id) : null;
+  return row && row.category === GOALS ? row : null;
+}
+
+async function handleGoal(env, chatId, text) {
+  const id = idArg(text, 1);
+  if (!id) return send(env, chatId, 'Usage: /goal ID');
+  const row = await findGoal(env, id);
+  if (!row) return send(env, chatId, `No goal with ID ${id}. /goals lists them.`);
+  return send(env, chatId, goalDetail(row, await listLinkedItems(env, id)));
+}
+
+async function handleLink(env, chatId, text) {
+  const itemId = idArg(text, 1);
+  const goalId = idArg(text, 2);
+  if (!itemId || !goalId) return send(env, chatId, 'Usage: /link ITEM GOAL');
+  const row = await findItem(env, itemId);
+  if (!row) return send(env, chatId, `No item with ID ${itemId}.`);
+  if (!LINKABLE.includes(row.category)) return send(env, chatId, `Only to-dos and study items can be linked to a goal. [${itemId}] is in ${row.category}.`);
+  const goal = await findGoal(env, goalId);
+  if (!goal) return send(env, chatId, `No goal with ID ${goalId}. /goals lists them.`);
+  await linkItem(env, await accessToken(env), row, goal);
+  return send(env, chatId, `🔗 Linked [${itemId}] ${row.title} → Goal [${goalId}] ${goal.title}`);
+}
+
+async function handleUnlink(env, chatId, text) {
+  const itemId = idArg(text, 1);
+  if (!itemId) return send(env, chatId, 'Usage: /unlink ITEM');
+  const row = await findItem(env, itemId);
+  if (!row) return send(env, chatId, `No item with ID ${itemId}.`);
+  if (!row.goal_id) return send(env, chatId, `[${itemId}] is not linked to a goal.`);
+  await linkItem(env, await accessToken(env), row, null);
+  return send(env, chatId, `Unlinked [${itemId}] ${row.title} from its goal.`);
+}
+
+async function handleProgress(env, chatId, text) {
+  const id = idArg(text, 1);
+  const pct = Number(String(text.split(/\s+/)[2] || '').replace('%', ''));
+  if (!id || !Number.isFinite(pct) || pct < 0 || pct > 100) return send(env, chatId, 'Usage: /progress GOAL 40 (a number from 0 to 100)');
+  const row = await findGoal(env, id);
+  if (!row) return send(env, chatId, `No goal with ID ${id}. /goals lists them.`);
+  const linked = await listLinkedItems(env, id);
+  if (linked.length) {
+    return send(env, chatId, `[${id}] has ${linked.length} linked items, so its progress comes from them. Mark them done to move it.`);
+  }
+  const data = { ...JSON.parse(row.data), progress: Math.round(pct) };
+  await setItemData(env, id, data);
+  await refreshGoal(env, await accessToken(env), id);
+  return send(env, chatId, goalListLine({ ...row, data: JSON.stringify(data) }, []));
 }

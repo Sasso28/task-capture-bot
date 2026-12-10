@@ -19,6 +19,8 @@ export function makeEnv(seed = {}) {
       const loc = store.item_locations.get(args[0]);
       return loc ? [loc] : [];
     }
+    if (/FROM items WHERE goal_id = \?/.test(sql)) return store.items.filter((r) => r.goal_id === args[0]).map((r) => ({ ...r }));
+    if (/FROM items WHERE category = 'Goals'/.test(sql)) return store.items.filter((r) => r.category === 'Goals' && r.status !== 'done').map((r) => ({ ...r }));
     if (/FROM items WHERE id = \?/.test(sql)) return store.items.filter((r) => r.id === args[0]).map((r) => ({ ...r }));
     if (/FROM items LEFT JOIN item_locations/.test(sql)) {
       return store.items.map((r) => {
@@ -72,6 +74,18 @@ export function makeEnv(seed = {}) {
       const [status, done_at, event_id, id] = args;
       const row = store.items.find((r) => r.id === id);
       if (row) Object.assign(row, { status, done_at, event_id });
+      return { meta: { changes: row ? 1 : 0 } };
+    }
+    if (/UPDATE items SET goal_id = \?, data = \? WHERE id = \?/.test(sql)) {
+      const [goal_id, data, id] = args;
+      const row = store.items.find((r) => r.id === id);
+      if (row) Object.assign(row, { goal_id, data });
+      return { meta: { changes: row ? 1 : 0 } };
+    }
+    if (/UPDATE items SET data = \? WHERE id = \?/.test(sql)) {
+      const [data, id] = args;
+      const row = store.items.find((r) => r.id === id);
+      if (row) row.data = data;
       return { meta: { changes: row ? 1 : 0 } };
     }
     return { meta: { changes: 0 } };

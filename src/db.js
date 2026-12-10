@@ -30,7 +30,17 @@ export async function ensureSchema(env) {
   if (!cols.includes('status')) adds.push(db(env).prepare("ALTER TABLE items ADD COLUMN status TEXT NOT NULL DEFAULT 'open'"));
   if (!cols.includes('done_at')) adds.push(db(env).prepare('ALTER TABLE items ADD COLUMN done_at TEXT'));
   if (adds.length) await db(env).batch(adds);
+  await ensureGoalColumn(env);
   schemaReady = true;
+}
+
+// Items saved before Goals have no goal_id column. Adds it once; existing rows stay unlinked.
+async function ensureGoalColumn(env) {
+  const cols = (await db(env).prepare('PRAGMA table_info(items)').all()).results || [];
+  if (!cols.some((c) => c.name === 'goal_id')) {
+    await db(env).prepare('ALTER TABLE items ADD COLUMN goal_id TEXT').run();
+  }
+  await db(env).prepare('CREATE INDEX IF NOT EXISTS items_goal_id ON items (goal_id)').run();
 }
 
 // ---------- processed_updates ----------
@@ -95,6 +105,43 @@ export async function listItemsWithTopics(env) {
 
 export async function deleteItemRow(env, id) {
   await db(env).prepare('DELETE FROM items WHERE id = ?').bind(id).run();
+}
+
+// ---------- goals ----------
+
+// Goals not marked done, oldest first.
+export async function listActiveGoals(env) {
+  const res = await db(env)
+    .prepare("SELECT * FROM items WHERE category = 'Goals' AND COALESCE(status, 'open') != 'done' ORDER BY created_at")
+    .all();
+  return res.results || [];
+}
+
+// Items linked to one goal, oldest first.
+export async function listLinkedItems(env, goalId) {
+  const res = await db(env).prepare('SELECT * FROM items WHERE goal_id = ? ORDER BY created_at').bind(goalId).all();
+  return res.results || [];
+}
+
+// goalId null unlinks. The item's JSON keeps the same link, so edits and Drive sections see it.
+export async function setGoalLink(env, id, goalId, data) {
+  await db(env).prepare('UPDATE items SET goal_id = ?, data = ? WHERE id = ?').bind(goalId, JSON.stringify(data), id).run();
+}
+
+// Unlinks every item from a goal that is being deleted.
+export async function unlinkAll(env, goalId) {
+  const linked = await listLinkedItems(env, goalId);
+  for (const r of linked) {
+    const data = JSON.parse(r.data);
+    delete data.goal;
+    await setGoalLink(env, r.id, null, data);
+  }
+  return linked;
+}
+
+// Saves a goal's manual progress (0 to 100) in its JSON.
+export async function setItemData(env, id, data) {
+  await db(env).prepare('UPDATE items SET data = ? WHERE id = ?').bind(JSON.stringify(data), id).run();
 }
 
 // ---------- pending clarification (single row, id = 1) ----------

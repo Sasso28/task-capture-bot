@@ -122,7 +122,7 @@ test('/done refuses ideas, unknown IDs, repeats and a missing ID without touchin
   const idea = { category: 'Ideas', title: 'Bike library', body: '', comments: null };
   const a = setup(idea);
   await handleMessage(a.env, msg('/done ABC123'));
-  assert.equal(replies.pop(), '[ABC123] is in Ideas. Only to-dos can be marked done.');
+  assert.equal(replies.pop(), '[ABC123] is in Ideas. Only to-dos, study items and goals can be marked done.');
 
   const b = setup(future, { status: 'done', done_at: '2026-12-09' });
   await handleMessage(b.env, msg('/done ABC123'));

@@ -2,7 +2,9 @@
 // Bindings and secrets expected on the Worker:
 //   D1:      "task-capture-binding"
 //   Secrets: TELEGRAM_BOT_TOKEN, TELEGRAM_USER_ID, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
-//            GOOGLE_REFRESH_TOKEN, ANTHROPIC_API_KEY
+//            GOOGLE_REFRESH_TOKEN, ANTHROPIC_API_KEY, TELEGRAM_WEBHOOK_SECRET
+//   TELEGRAM_WEBHOOK_SECRET must match the secret_token passed to Telegram's setWebhook;
+//   Telegram sends it back in the X-Telegram-Bot-Api-Secret-Token header on every update.
 
 import { ensureSchema, markProcessed } from './db.js';
 import { send } from './telegram.js';
@@ -12,6 +14,12 @@ export default {
   async fetch(request, env, ctx) {
     if (request.method !== 'POST') {
       return new Response('task-capture-bot is running', { status: 200 });
+    }
+    // Reject anything that isn't from Telegram before reading the body.
+    // With no secret configured, every update is rejected (fail closed).
+    if (!hasValidSecret(request, env)) {
+      console.log('[update] rejected: missing or wrong webhook secret token');
+      return new Response('unauthorized', { status: 401 });
     }
     let update;
     try {
@@ -24,6 +32,23 @@ export default {
     return new Response('ok');
   },
 };
+
+function hasValidSecret(request, env) {
+  const expected = env.TELEGRAM_WEBHOOK_SECRET;
+  const given = request.headers.get('X-Telegram-Bot-Api-Secret-Token');
+  if (!expected || !given) return false;
+  return timingSafeEqual(given, expected);
+}
+
+// Constant-time string comparison, so the secret can't be guessed byte by byte from response timing.
+function timingSafeEqual(a, b) {
+  const enc = new TextEncoder();
+  const x = enc.encode(a);
+  const y = enc.encode(b);
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < y.length; i++) diff |= (x[i] ?? 0) ^ y[i];
+  return diff === 0;
+}
 
 async function processUpdate(env, update) {
   await ensureSchema(env);

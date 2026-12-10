@@ -6,7 +6,8 @@ import { TZ, fmtBrussels } from './dates.js';
 // One row per item, fields as columns. The title is shown once, as the heading.
 const TABLE_COLUMNS = ['Id', 'Category', 'Goal', 'Due date', 'Priority', 'Comments'];
 
-export function markdown(item, id) {
+// doneAt (optional): the Brussels date a To do was marked done. Adds a status line.
+export function markdown(item, id, doneAt = null) {
   const isTodo = item.category === 'To do';
   const due = isTodo && item.due_date
     ? `${item.due_date}${item.due_time ? ' ' + item.due_time : ''}`
@@ -27,7 +28,9 @@ export function markdown(item, id) {
     '| ' + cells.map(esc).join(' | ') + ' |',
   ].join('\n');
 
-  return [`# ${item.title}`, '', table, ''].join('\n');
+  const lines = [`# ${item.title}`, '', table, ''];
+  if (doneAt) lines.push(`Status: Done ${doneAt}`, '');
+  return lines.join('\n');
 }
 
 export function slug(title) {
@@ -49,19 +52,22 @@ export function describe(saved) {
   let s = `✅ [${saved.id}] ${i.category}: ${i.title}`;
   if (i.category === 'To do') {
     s += `\nDue ${i.due_date}${i.due_time ? ' ' + i.due_time : ' (09:00)'} · ${i.priority} · ${i.action}`;
-    s += `\nReminder: ${fmtBrussels(saved.plan.alertUtc)}`;
+    if (saved.doneAt) s += `\nDone ${saved.doneAt}`;
+    else if (saved.plan) s += `\nReminder: ${fmtBrussels(saved.plan.alertUtc)}`;
   }
   if (i.comments) s += `\nNote: ${i.comments}`;
   return s;
 }
 
 // One item as a section inside a topic file. The heading carries the ID so edits and deletes can find it.
-export function sectionMarkdown(item, id) {
+// doneAt (optional): the Brussels date a To do was marked done.
+export function sectionMarkdown(item, id, doneAt = null) {
   const lines = [`## [${id}] ${item.title}`];
   if (item.category === 'To do') {
     lines.push(`- Action: ${item.action || item.title}`);
     lines.push(`- Due: ${item.due_date}${item.due_time ? ' ' + item.due_time : ''}`);
     lines.push(`- Priority: ${item.priority || ''}`);
+    if (doneAt) lines.push(`- Status: Done ${doneAt}`);
   }
   if (item.body) lines.push('', item.body);
   if (item.comments) lines.push('', `Comments: ${item.comments}`);

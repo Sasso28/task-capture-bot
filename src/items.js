@@ -4,7 +4,7 @@
 
 import { plan } from './dates.js';
 import { markdown, eventBody, sectionMarkdown } from './format.js';
-import { insertItem, updateItemRow, deleteItemRow, getItemLocation, deleteItemLocation } from './db.js';
+import { insertItem, updateItemRow, updateItemStatus, deleteItemRow, getItemLocation, deleteItemLocation } from './db.js';
 import { folderId, updateFile, trashFile } from './google/drive.js';
 import { createEvent, patchEvent, deleteEvent } from './google/calendar.js';
 import { appendSection, replaceSection, removeSection } from './topic-files.js';
@@ -37,20 +37,23 @@ export async function saveItem(env, token, item, today, topic) {
 }
 
 // row: the existing D1 row. updated: the new item from Claude. topic: resolved for the updated item.
+// A done To do keeps its status. If the edit turns it into another category, it is open again.
 export async function editItem(env, token, row, updated, today, topic) {
   const id = row.id;
+  const done = row.status === 'done' && updated.category === 'To do';
+  const doneAt = done ? row.done_at : null;
   const loc = await getItemLocation(env, id);
   if (loc) {
     const sameTopic = loc.category === updated.category && loc.topic_key === topic.topic_key;
     if (sameTopic) {
-      await replaceSection(env, token, { itemId: id, section: sectionMarkdown(updated, id) });
+      await replaceSection(env, token, { itemId: id, section: sectionMarkdown(updated, id, doneAt) });
     } else {
       await removeSection(env, token, { itemId: id });
       await appendSection(env, token, {
         category: updated.category,
         topicKey: topic.topic_key,
         displayName: topic.display_name,
-        section: sectionMarkdown(updated, id),
+        section: sectionMarkdown(updated, id, doneAt),
         itemId: id,
       });
     }
@@ -58,12 +61,14 @@ export async function editItem(env, token, row, updated, today, topic) {
     // Legacy item with its own Drive file.
     const newParent = await folderId(env, token, updated.category);
     const oldParent = await folderId(env, token, row.category);
-    await updateFile(token, row.drive_file_id, markdown(updated, id), newParent, oldParent);
+    await updateFile(token, row.drive_file_id, markdown(updated, id, doneAt), newParent, oldParent);
   }
 
   let eventId = row.event_id;
   let p = null;
-  if (updated.category === 'To do') {
+  if (done) {
+    // Done: no new reminder. A past event stays as history.
+  } else if (updated.category === 'To do') {
     p = plan(updated, today);
     if (eventId) {
       await patchEvent(token, eventId, eventBody(updated, id, p));
@@ -76,7 +81,38 @@ export async function editItem(env, token, row, updated, today, topic) {
   }
 
   await updateItemRow(env, { id, item: updated, eventId });
-  return { id, item: updated, plan: p };
+  if (row.status === 'done' && !done) await updateItemStatus(env, { id, status: 'open', doneAt: null, eventId });
+  return { id, item: updated, plan: p, doneAt };
+}
+
+// The one place an item's status changes (/done, /undone). status: 'open' or 'done'.
+// Done: the Drive section gets a status line and a reminder that is still ahead is deleted.
+// Open: the status line goes and a reminder is created again if the due time is still ahead.
+// Returns the row as it is now.
+export async function setStatus(env, token, row, status, today, now = Date.now()) {
+  const item = JSON.parse(row.data);
+  const id = row.id;
+  const doneAt = status === 'done' ? today : null;
+
+  const replaced = await replaceSection(env, token, { itemId: id, section: sectionMarkdown(item, id, doneAt) });
+  if (!replaced && row.drive_file_id) {
+    // Legacy item with its own Drive file.
+    const parent = await folderId(env, token, row.category);
+    await updateFile(token, row.drive_file_id, markdown(item, id, doneAt), parent, parent);
+  }
+
+  let eventId = row.event_id;
+  const p = item.due_date ? plan(item, today) : null;
+  const ahead = p && p.dueUtc > now;
+  if (status === 'done' && eventId && ahead) {
+    await deleteEvent(token, eventId);
+    eventId = null;
+  } else if (status === 'open' && !eventId && ahead && p.alertUtc > now) {
+    eventId = await createEvent(token, eventBody(item, id, p));
+  }
+
+  await updateItemStatus(env, { id, status, doneAt, eventId });
+  return { ...row, status, done_at: doneAt, event_id: eventId };
 }
 
 export async function deleteItem(env, token, row) {

@@ -24,6 +24,12 @@ export async function ensureSchema(env) {
     db(env).prepare('CREATE TABLE IF NOT EXISTS item_locations (item_id TEXT PRIMARY KEY, category TEXT NOT NULL, topic_key TEXT NOT NULL, part INTEGER NOT NULL)'),
     db(env).prepare('CREATE TABLE IF NOT EXISTS topic_locks (topic_id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)'),
   ]);
+  // Status columns came later: add them to an items table created before they existed.
+  const cols = ((await db(env).prepare('PRAGMA table_info(items)').all()).results || []).map((c) => c.name);
+  const adds = [];
+  if (!cols.includes('status')) adds.push(db(env).prepare("ALTER TABLE items ADD COLUMN status TEXT NOT NULL DEFAULT 'open'"));
+  if (!cols.includes('done_at')) adds.push(db(env).prepare('ALTER TABLE items ADD COLUMN done_at TEXT'));
+  if (adds.length) await db(env).batch(adds);
   schemaReady = true;
 }
 
@@ -67,6 +73,24 @@ export async function updateItemRow(env, { id, item, eventId }) {
     .prepare('UPDATE items SET category = ?, title = ?, data = ?, event_id = ? WHERE id = ?')
     .bind(item.category, item.title, JSON.stringify(item), eventId, id)
     .run();
+}
+
+// status: 'open' or 'done'. doneAt: Brussels date (YYYY-MM-DD) when done, else null.
+export async function updateItemStatus(env, { id, status, doneAt, eventId }) {
+  await db(env)
+    .prepare('UPDATE items SET status = ?, done_at = ?, event_id = ? WHERE id = ?')
+    .bind(status, doneAt, eventId, id)
+    .run();
+}
+
+// Every item with its topic name, for /list and /search. A personal bot holds few enough items to filter in memory.
+export async function listItemsWithTopics(env) {
+  const res = await db(env)
+    .prepare(
+      'SELECT items.id, items.category, items.title, items.data, items.status, items.done_at, items.created_at, topic_parts.display_name AS topic FROM items LEFT JOIN item_locations ON item_locations.item_id = items.id LEFT JOIN topic_parts ON topic_parts.category = item_locations.category AND topic_parts.topic_key = item_locations.topic_key AND topic_parts.part = 1'
+    )
+    .all();
+  return res.results || [];
 }
 
 export async function deleteItemRow(env, id) {

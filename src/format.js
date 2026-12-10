@@ -37,9 +37,14 @@ export function slug(title) {
   return (title || 'item').replace(/[\\/:*?"<>|\r\n]/g, '').trim().slice(0, 60) || 'item';
 }
 
-export function eventBody(item, id, p) {
+// The calendar event title. A done to-do keeps its event, marked with ✅.
+export function eventSummary(item, done = false) {
+  return `${done ? '✅ ' : ''}[${item.priority}] ${item.title}`;
+}
+
+export function eventBody(item, id, p, done = false) {
   return {
-    summary: `[${item.priority}] ${item.title}`,
+    summary: eventSummary(item, done),
     description: `${item.action}\n\n${item.body || ''}\n\nTask ID: ${id}`,
     start: { dateTime: new Date(p.alertUtc).toISOString(), timeZone: TZ },
     end: { dateTime: new Date(p.endUtc).toISOString(), timeZone: TZ },

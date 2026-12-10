@@ -9,12 +9,14 @@ import { makeEnv } from './fake-d1.js';
 let files;
 let calls;
 let replies;
+let patches;
 const realFetch = globalThis.fetch;
 
 beforeEach(() => {
   files = new Map();
   calls = [];
   replies = [];
+  patches = [];
   globalThis.fetch = async (url, opts = {}) => {
     const u = String(url);
     const json = (obj) => new Response(JSON.stringify(obj), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -34,6 +36,8 @@ beforeEach(() => {
     }
     if (u.includes('/calendar/v3/')) {
       calls.push(`${opts.method} calendar`);
+      if (opts.method === 'PATCH') patches.push(JSON.parse(opts.body));
+      if (u.includes('/GONE')) return new Response('gone', { status: 410 });
       if (opts.method === 'DELETE') return new Response(null, { status: 204 });
       return json({ id: 'EV-NEW' });
     }
@@ -63,25 +67,34 @@ function setup(item, rowExtra = {}) {
 const future = { category: 'To do', title: 'Renew passport', action: 'Renew the passport', due_date: '2099-01-10', due_time: null, priority: 'High', body: '', comments: null };
 const past = { ...future, title: 'Pay rent', due_date: '2020-01-10' };
 
-test('/done marks a to-do done, adds a status line in Drive and removes the upcoming reminder', async () => {
+test('/done marks a to-do done, adds a status line in Drive and puts ✅ on the Calendar event', async () => {
   const { env, row } = setup(future);
   await handleMessage(env, msg('/done abc123'));
 
   assert.equal(row().status, 'done');
   assert.match(row().done_at, /^\d{4}-\d{2}-\d{2}$/);
-  assert.equal(row().event_id, null);
-  assert.deepEqual(calls, ['DELETE calendar']);
+  assert.equal(row().event_id, 'EV1');
+  assert.deepEqual(calls, ['PATCH calendar']);
+  assert.deepEqual(patches, [{ summary: '✅ [High] Renew passport' }]);
   assert.match(files.get('F1'), /## \[ABC123\] Renew passport\n- Action: Renew the passport\n- Due: 2099-01-10\n- Priority: High\n- Status: Done \d{4}-\d{2}-\d{2}\n/);
-  assert.equal(replies[0], '✔️ Done: [ABC123] Renew passport. The upcoming reminder is removed.');
+  assert.equal(replies[0], '✔️ Done: [ABC123] Renew passport. Its Calendar event is marked ✅.');
 });
 
-test('/done keeps the calendar event of a to-do that was already due', async () => {
-  const { env, row } = setup(past);
+test('/done still works when the Calendar event was deleted by hand', async () => {
+  const { env, row } = setup(past, { event_id: 'GONE' });
   await handleMessage(env, msg('/done ABC123'));
   assert.equal(row().status, 'done');
-  assert.equal(row().event_id, 'EV1');
-  assert.deepEqual(calls, []);
+  assert.equal(row().event_id, null);
   assert.equal(replies[0], '✔️ Done: [ABC123] Pay rent.');
+});
+
+test('/undone takes the ✅ off an existing event', async () => {
+  const { env, row } = setup(future, { status: 'done', done_at: '2026-12-09' });
+  await handleMessage(env, msg('/undone ABC123'));
+  assert.equal(row().status, 'open');
+  assert.equal(row().event_id, 'EV1');
+  assert.deepEqual(patches, [{ summary: '[High] Renew passport' }]);
+  assert.equal(replies[0], '↩️ Reopened [ABC123] Renew passport.');
 });
 
 test('/undone reopens a to-do, drops the status line and sets a new reminder when it is still ahead', async () => {

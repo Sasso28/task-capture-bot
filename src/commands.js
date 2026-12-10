@@ -18,7 +18,7 @@ const HELP = `Send me a task, idea or thing to study, in English or Spanish.
 Commands:
 /list: open to-dos, soonest due first (also /list ideas, study, done or all)
 /search words: find saved items that contain all the words
-/done ID: mark a to-do done (an upcoming reminder is removed)
+/done ID: mark a to-do done (its Calendar event gets a ✅)
 /undone ID: reopen a to-do
 /edit ID instruction: change a saved item
 /delete ID: remove an item (the Drive file goes to trash and the reminder is cancelled)
@@ -159,7 +159,7 @@ async function handleStatus(env, chatId, arg, status) {
   const today = todayBrussels();
   const updated = await setStatus(env, token, row, status, today);
   if (status === 'done') {
-    const note = row.event_id && !updated.event_id ? ' The upcoming reminder is removed.' : '';
+    const note = updated.event_id ? ' Its Calendar event is marked ✅.' : '';
     return send(env, chatId, `✔️ Done: [${id}] ${row.title}.${note}`);
   }
   const note = updated.event_id && !row.event_id ? ' A new reminder is set.' : '';

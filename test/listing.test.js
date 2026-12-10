@@ -118,3 +118,10 @@ test('search lists open items before done ones and names the category', () => {
 test('search with no matches says so', () => {
   assert.equal(buildSearch([], 'nothing', NOW), 'Nothing matches "nothing".');
 });
+
+test('/list all includes goals, so every counted item is shown', () => {
+  const rows = [todo('T1', 'Task', '2026-12-20'), note('G1', 'Goals', 'Learn Spanish')];
+  const text = buildList(rows, 'all', NOW);
+  assert.match(text, /^🗂️ Everything \(2\)/);
+  assert.match(text, /🎯 Goals \(1\)\n\[G1\] Learn Spanish/);
+});

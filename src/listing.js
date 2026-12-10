@@ -109,6 +109,7 @@ export function buildList(rawRows, mode, now = Date.now()) {
   const done = rows.filter((r) => isTodo(r) && isDone(r)).sort(sortDone);
   const ideas = rows.filter((r) => r.category === 'Ideas').sort(newestFirst);
   const study = rows.filter((r) => r.category === 'Things to study').sort(newestFirst);
+  const goals = rows.filter((r) => r.category === 'Goals').sort(newestFirst);
   const lines = (rs) => rs.map((r) => itemLine(r, now));
 
   if (mode === 'todo') {
@@ -137,6 +138,7 @@ export function buildList(rawRows, mode, now = Date.now()) {
     ['📋 Open to-dos', open],
     ['💡 Ideas', ideas],
     ['📚 Things to study', study],
+    ['🎯 Goals', goals],
     ['✔️ Done to-dos', done],
   ].filter(([, rs]) => rs.length);
   const all = sections.flatMap(([name, rs]) => [`\n${name} (${rs.length})`, ...lines(rs)]);

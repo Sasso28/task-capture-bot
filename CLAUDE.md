@@ -1,10 +1,11 @@
 # task-capture-bot
 
-Personal Telegram bot that turns short messages (English or Spanish) into saved ideas, to-dos, study items and goals. Single user: only `TELEGRAM_USER_ID` is served.
+Personal Telegram bot that turns short messages or voice notes (English or Spanish) into saved ideas, to-dos, study items and goals. Single user: only `TELEGRAM_USER_ID` is served.
 
 ## Stack
 - Cloudflare Worker (`src/index.js`), plain ES modules, no build step, no runtime dependencies.
 - Claude `claude-haiku-5-5` classifies and extracts items (`src/prompt.js`, `src/extract.js`).
+- Voice notes: Whisper `@cf/openai/whisper-large-v3-turbo` on Workers AI (binding `AI`), given a context hint (`WHISPER_HINT` in `src/prompt.js`), language on auto-detect. Claude then rebuilds the transcript (the speaker is not a native English speaker) and the reply starts with `🎙️ Understood: "..."` (falls back to `Heard:` with the raw text). Max 5 minutes.
 - D1 (binding `task-capture-binding`) for items, topics, pending questions, locks and dedup of Telegram updates. Schema is created/migrated in `ensureSchema` (`src/db.js`).
 - Google Drive: one folder per category; items are `## [ID] Title` sections in per-topic Markdown files, split into parts at 50 KB.
 - Google Calendar: each To do gets a reminder event (due ≥2 days out: day before; else 1 hour before; no time means 09:00).
@@ -28,7 +29,9 @@ Ideas, To do, Things to study, Goals. A To do needs due date, priority and actio
 - `topic-files.js`: Drive topic file sections, parts and per-topic locks.
 - `format.js`: Markdown, event text and Telegram confirmation lines.
 - `dates.js`: Brussels time helpers and reminder rules.
-- `telegram.js`: Bot API calls.
+- `telegram.js`: Bot API calls and voice file download.
+- `voice.js`: voice note limits and transcript for a capture.
+- `transcribe.js`: Whisper call on Workers AI.
 - `google/auth.js`, `google/drive.js`, `google/calendar.js`: OAuth refresh and API wrappers.
 - `listing.js`: /list and /search text.
 - `goals.js`: goal progress and display.

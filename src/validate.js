@@ -8,7 +8,7 @@ export function validate(p) {
   for (const i of items) {
     // category_clear is set per item by the model (see prompt.js).
     if (i.category_clear === false) {
-      questions.push(`Which category should "${i.title}" go in: Ideas, To do, or Things to study?`);
+      questions.push(`Which category should "${i.title}" go in: Ideas, To do, Things to study, or Goals?`);
     }
     if (i.category !== 'To do') continue;
     if (!i.due_date) questions.push(`When is "${i.title}" due?`);
@@ -17,7 +17,7 @@ export function validate(p) {
   }
   // Older replies put the flag at the top level; keep asking in that case too.
   if (p.category_clear === false && !items.some((i) => i.category_clear === false)) {
-    questions.push('Which category should this go in: Ideas, To do, or Things to study?');
+    questions.push('Which category should this go in: Ideas, To do, Things to study, or Goals?');
   }
   // Model-written questions are a fallback only, so they never duplicate the questions above.
   if (!questions.length && p.questions?.length) questions.push(...p.questions);

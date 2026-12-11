@@ -11,7 +11,7 @@ test('asks which category when an item has category_clear false', () => {
   const result = validate({ status: 'clarify', items: [idea({ category_clear: false })] });
   assert.equal(result.status, 'clarify');
   assert.deepEqual(result.questions, [
-    'Which category should "Office bike library" go in: Ideas, To do, or Things to study?',
+    'Which category should "Office bike library" go in: Ideas, To do, Things to study, or Goals?',
   ]);
 });
 
@@ -26,7 +26,7 @@ test('asks once per unclear item when several items are unclear', () => {
 
 test('still honours a top-level category_clear false', () => {
   const result = validate({ status: 'clarify', category_clear: false, items: [idea()] });
-  assert.deepEqual(result.questions, ['Which category should this go in: Ideas, To do, or Things to study?']);
+  assert.deepEqual(result.questions, ['Which category should this go in: Ideas, To do, Things to study, or Goals?']);
 });
 
 test('a clear idea is saved without questions', () => {

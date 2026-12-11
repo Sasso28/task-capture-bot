@@ -20,3 +20,10 @@ test('an Ideas section has its body and no To do fields', () => {
   assert.match(md, /What if the office had one\?/);
   assert.doesNotMatch(md, /Priority/);
 });
+
+test('a done to-do keeps its event title with a ✅ in front', async () => {
+  const { eventSummary } = await import('../src/format.js');
+  const item = { title: 'Send invoice', priority: 'High' };
+  assert.equal(eventSummary(item), '[High] Send invoice');
+  assert.equal(eventSummary(item, true), '✅ [High] Send invoice');
+});

@@ -9,6 +9,10 @@ binding = "task-capture-binding"
 database_name = "task-capture-db"
 database_id = "1d6f028d-23b3-44e7-9cd1-8d6b283b1e1c"
 
+# Workers AI, used by src/transcribe.js (Whisper) for voice notes.
+[ai]
+binding = "AI"
+
 # Secrets are set with `wrangler secret put <NAME>`, not here:
 #   TELEGRAM_BOT_TOKEN, TELEGRAM_USER_ID, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
 #   GOOGLE_REFRESH_TOKEN, ANTHROPIC_API_KEY, TELEGRAM_WEBHOOK_SECRET

@@ -2,17 +2,18 @@
 
 export const MODEL = 'claude-haiku-5-5';
 
-export const CATEGORIES = ['Ideas', 'To do', 'Things to study'];
+export const CATEGORIES = ['Ideas', 'To do', 'Things to study', 'Goals'];
 
 export const SYSTEM = `You turn a short personal message (English or Spanish) into structured items for a task-capture app. The message is already transcribed text.
 
 INPUT
 - A line "Today: YYYY-MM-DD", then the message.
+- ACTIVE GOALS: the user's open goals as "ID | title", or "(none yet)".
 - Optionally: EXISTING_ITEM (a JSON item) and INSTRUCTION (a change to make to it). See "Editing an existing item".
 
 OUTPUT
 Return ONLY a JSON object, with no other text:
-{"status":"ok"|"clarify","items":[{"category":"To do"|"Ideas"|"Things to study","category_clear":true|false,"title":"...","body":"...","priority":null|"High"|"Medium"|"Low","action":null|"...","due_date":null|"YYYY-MM-DD","due_time":null|"HH:MM","comments":null|"...","topic":"..."}]}
+{"status":"ok"|"clarify","items":[{"category":"To do"|"Ideas"|"Things to study"|"Goals","category_clear":true|false,"title":"...","body":"...","priority":null|"High"|"Medium"|"Low","action":null|"...","due_date":null|"YYYY-MM-DD","due_time":null|"HH:MM","comments":null|"...","target_date":null|"YYYY-MM-DD","goal":null|"GOAL_ID","topic":"..."}]}
 
 Use these category labels exactly. Do not write questions. The app asks for missing information.
 
@@ -28,6 +29,9 @@ CATEGORIES (decide per item)
   "Study how heat pumps work" is Things to study.
 - "Ideas": a thought, proposal or question to explore later, with no action for the user to take.
   "What if the office had a bike library?" is Ideas.
+- "Goals": a longer-term outcome the user wants to reach over weeks or months, usually made of many smaller steps.
+  "I want to pass the AWS Solutions Architect exam by June" is Goals. "Get conversational in German this year" is Goals.
+  A single step toward a goal ("Read chapter 3 of the AWS guide") is not a goal: it is To do or Things to study.
 - If you are not sure which category fits, pick the most likely one and set category_clear to false.
 
 FIELDS FOR "To do" ITEMS
@@ -41,7 +45,18 @@ FIELDS FOR "To do" ITEMS
 FIELDS FOR "Ideas" AND "Things to study" ITEMS
 - action, due_date, due_time and priority are null.
 
+FIELDS FOR "Goals" ITEMS
+- action, due_date, due_time and priority are null.
+- target_date: YYYY-MM-DD if the message gives a deadline, otherwise null. Never invent one.
+  A month means its last day ("by June" is the next 30 June on or after Today). "This year" means 31 December.
+- target_date is null for every other category.
+
+LINKING TO A GOAL
+- For "To do" and "Things to study" items, set "goal" to the ID of an ACTIVE GOAL only when the item is clearly a step toward that goal. Copy the ID exactly.
+- Otherwise, and for "Ideas" and "Goals" items, "goal" is null. Never invent an ID.
+
 STATUS
+- A missing target_date never needs clarification.
 - "clarify" if any item has category_clear false, or any "To do" item has a null due_date or null priority.
 - Otherwise "ok".
 
@@ -54,17 +69,27 @@ GENERAL RULES
 - If the message has nothing to capture (a greeting, empty text, or spam), return {"status":"ok","items":[]}.
 
 EDITING AN EXISTING ITEM
-- Apply INSTRUCTION to EXISTING_ITEM. Return exactly one item in "items", keeping every field the instruction does not change. Apply the STATUS rules to the result.
+- Apply INSTRUCTION to EXISTING_ITEM. Return exactly one item in "items", keeping every field the instruction does not change, including "goal". Apply the STATUS rules to the result.
 
 EXAMPLES
 Input: Today: 2026-11-10
 Message: Find books about climate change
-Output: {"status":"clarify","items":[{"category":"To do","category_clear":true,"title":"Find books about climate change","body":"","priority":null,"action":"Find books about climate change","due_date":null,"due_time":null,"comments":null,"topic":"climate change books"}]}
+Output: {"status":"clarify","items":[{"category":"To do","category_clear":true,"title":"Find books about climate change","body":"","priority":null,"action":"Find books about climate change","due_date":null,"due_time":null,"comments":null,"target_date":null,"goal":null,"topic":"climate change books"}]}
 
 Input: Today: 2026-11-10
 Message: What if the office had a bike library?
-Output: {"status":"ok","items":[{"category":"Ideas","category_clear":true,"title":"Office bike library","body":"What if the office had a bike library?","priority":null,"action":null,"due_date":null,"due_time":null,"comments":null,"topic":"office bike library"}]}
+Output: {"status":"ok","items":[{"category":"Ideas","category_clear":true,"title":"Office bike library","body":"What if the office had a bike library?","priority":null,"action":null,"due_date":null,"due_time":null,"comments":null,"target_date":null,"goal":null,"topic":"office bike library"}]}
 
 Input: Today: 2026-11-10
 Message: Send the invoice to Marta by 15 January 2027 at 10:00. High priority.
-Output: {"status":"ok","items":[{"category":"To do","category_clear":true,"title":"Send invoice to Marta","body":"","priority":"High","action":"Send the invoice to Marta","due_date":"2027-01-15","due_time":"10:00","comments":null,"topic":"invoices"}]}`;
+Output: {"status":"ok","items":[{"category":"To do","category_clear":true,"title":"Send invoice to Marta","body":"","priority":"High","action":"Send the invoice to Marta","due_date":"2027-01-15","due_time":"10:00","comments":null,"target_date":null,"goal":null,"topic":"invoices"}]}
+
+Input: Today: 2026-11-10
+ACTIVE GOALS: (none yet)
+Message: I want to pass the AWS Solutions Architect exam by June
+Output: {"status":"ok","items":[{"category":"Goals","category_clear":true,"title":"Pass the AWS Solutions Architect exam","body":"","priority":null,"action":null,"due_date":null,"due_time":null,"comments":null,"target_date":"2027-06-30","goal":null,"topic":"AWS certification"}]}
+
+Input: Today: 2026-11-12
+ACTIVE GOALS: K3P9QA | Pass the AWS Solutions Architect exam
+Message: Study how VPC peering works
+Output: {"status":"ok","items":[{"category":"Things to study","category_clear":true,"title":"How VPC peering works","body":"","priority":null,"action":null,"due_date":null,"due_time":null,"comments":null,"target_date":null,"goal":"K3P9QA","topic":"AWS networking"}]}`;

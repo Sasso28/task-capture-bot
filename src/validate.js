@@ -12,7 +12,7 @@ export function validate(p) {
     if (!i.action) questions.push(`What is the action for "${i.title}"?`);
   }
   if (p.category_clear === false) {
-    questions.push('Which category should this go in: Ideas, To do, or Things to study?');
+    questions.push('Which category should this go in: Ideas, To do, Things to study, or Goals?');
   }
   // Model-written questions are a fallback only, so they never duplicate the questions above.
   if (!questions.length && p.questions?.length) questions.push(...p.questions);

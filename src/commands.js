@@ -1,15 +1,16 @@
-// Message router and command handlers: /help, /list, /search, /done, /undone, /edit, /delete, exit//cancel, and plain captures.
+// Message router and command handlers: /help, /list, /search, /recap, /overdue, /topic, /week, /done, /undone, /edit, /delete,
+// exit//cancel, goal commands, plain captures, and the Friday summary.
 
 import { send } from './telegram.js';
 import { CATEGORIES } from './prompt.js';
 import { resolveTopic } from './topics.js';
-import { todayBrussels } from './dates.js';
+import { todayBrussels, brusselsDate, weekRange, isSummaryTime } from './dates.js';
 import { extract } from './extract.js';
-import { describe } from './format.js';
+import { describe, splitMessage } from './format.js';
 import { accessToken } from './google/auth.js';
 import { saveItem, editItem, deleteItem, setStatus, linkItem } from './items.js';
 import { findItem, getPending, setPending, clearPending, listTopicNames, listItemsWithTopics, listActiveGoals, listLinkedItems, setItemData } from './db.js';
-import { parseListMode, buildList, buildSearch } from './listing.js';
+import { parseListMode, buildList, buildSearch, buildRecap, buildOverdue, buildTopic, buildWeek } from './listing.js';
 import { GOALS, LINKABLE, STATUS_CATEGORIES, activeGoals, cleanGoalLink, goalListLine, goalDetail, refreshGoal } from './goals.js';
 
 const CLARIFY_TTL_MS = 24 * 3600 * 1000;
@@ -26,6 +27,10 @@ Goals:
 Commands:
 /list: open to-dos, soonest due first (also /list ideas, study, done or all)
 /search words: find saved items that contain all the words
+/recap: overdue, next deadlines and what got done this week
+/overdue: open to-dos past their due date
+/topic NAME: everything saved under one topic
+/week: what you saved this week, Monday to Sunday (also sent Fridays at 17:00)
 /done ID: mark a to-do, study item or goal done (a to-do's Calendar event gets a ✅)
 /doing ID: mark a study item in progress
 /undone ID: reopen a to-do, study item or goal
@@ -44,6 +49,11 @@ async function topicsByCategory(env) {
 
 const bullets = (questions) => questions.map((q) => `• ${q}`).join('\n');
 
+// Sends text that may be longer than one Telegram message, in several messages.
+async function sendAll(env, chatId, text) {
+  for (const chunk of splitMessage(text)) await send(env, chatId, chunk);
+}
+
 export async function handleMessage(env, msg) {
   const chatId = msg.chat.id;
   const text = (msg.text || '').trim();
@@ -55,6 +65,10 @@ export async function handleMessage(env, msg) {
   const arg = text.slice(text.split(/\s+/)[0].length).trim();
   if (cmd === '/list') return handleList(env, chatId, arg);
   if (cmd === '/search') return handleSearch(env, chatId, arg);
+  if (cmd === '/recap') return handleRecap(env, chatId);
+  if (cmd === '/overdue') return handleOverdue(env, chatId);
+  if (cmd === '/topic') return handleTopic(env, chatId, arg);
+  if (cmd === '/week') return handleWeek(env, chatId);
   if (cmd === '/done') return handleStatus(env, chatId, arg, 'done');
   if (cmd === '/undone') return handleStatus(env, chatId, arg, 'open');
   if (text.startsWith('/delete')) return handleDelete(env, chatId, text);
@@ -90,7 +104,7 @@ async function handleCapture(env, chatId, text) {
 
   if (result.status === 'clarify') {
     await setPending(env, input, result.questions, Date.now() + CLARIFY_TTL_MS);
-    return send(
+    return sendAll(
       env,
       chatId,
       'I need a bit more information:\n' + bullets(result.questions) + '\n\nReply with the details in one message, or send "exit" to drop this.'
@@ -98,7 +112,7 @@ async function handleCapture(env, chatId, text) {
   }
 
   await clearPending(env);
-  if (!result.items.length) return send(env, chatId, "I couldn't find anything to save. Try rephrasing.");
+  if (!result.items.length) return sendAll(env, chatId, "I couldn't find anything to save. Try rephrasing.");
 
   const token = await accessToken(env);
   const saved = [];
@@ -108,7 +122,7 @@ async function handleCapture(env, chatId, text) {
     const topic = await resolveTopic(env, item.category, item.topic, item.title);
     saved.push(await saveItem(env, token, item, today, topic));
   }
-  return send(env, chatId, saved.map(describe).join('\n\n'));
+  return sendAll(env, chatId, saved.map(describe).join('\n\n'));
 }
 
 async function handleDelete(env, chatId, text) {
@@ -166,6 +180,32 @@ async function handleList(env, chatId, arg) {
 async function handleSearch(env, chatId, query) {
   if (!query) return send(env, chatId, 'Usage: /search words to find');
   return send(env, chatId, buildSearch(await listItemsWithTopics(env), query));
+}
+
+async function handleRecap(env, chatId) {
+  const today = todayBrussels();
+  return sendAll(env, chatId, buildRecap(await listItemsWithTopics(env), today, weekRange(today)));
+}
+
+async function handleOverdue(env, chatId) {
+  return sendAll(env, chatId, buildOverdue(await listItemsWithTopics(env), todayBrussels()));
+}
+
+async function handleTopic(env, chatId, name) {
+  if (!name) return send(env, chatId, 'Usage: /topic NAME');
+  return sendAll(env, chatId, buildTopic(await listItemsWithTopics(env), name));
+}
+
+async function handleWeek(env, chatId) {
+  return sendAll(env, chatId, buildWeek(await listItemsWithTopics(env), weekRange(todayBrussels())));
+}
+
+// Cron entry point. Sends the week's saves to the owner, only on the run at Friday 17:00 Brussels.
+export async function sendWeeklySummary(env, now = Date.now()) {
+  if (!isSummaryTime(now)) return false;
+  const text = buildWeek(await listItemsWithTopics(env), weekRange(brusselsDate(now)));
+  await sendAll(env, env.TELEGRAM_USER_ID, 'Friday summary\n\n' + text);
+  return true;
 }
 
 const STATUS_USAGE = { done: 'Usage: /done ID', open: 'Usage: /undone ID', in_progress: 'Usage: /doing ID' };

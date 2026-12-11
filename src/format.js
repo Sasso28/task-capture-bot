@@ -1,5 +1,5 @@
 // Turning an item into text: the Drive markdown file, its filename, the calendar event,
-// and the Telegram confirmation line.
+// the Telegram confirmation line, and splitting long replies.
 
 import { TZ, fmtBrussels } from './dates.js';
 
@@ -42,13 +42,42 @@ export function eventSummary(item, done = false) {
   return `${done ? '✅ ' : ''}[${item.priority}] ${item.title}`;
 }
 
+// A time block (p.isBlock) is the work slot itself, so it gets no extra pop-up reminder.
 export function eventBody(item, id, p, done = false) {
-  return {
+  const body = {
     summary: eventSummary(item, done),
     description: `${item.action}\n\n${item.body || ''}\n\nTask ID: ${id}`,
     start: { dateTime: new Date(p.alertUtc).toISOString(), timeZone: TZ },
     end: { dateTime: new Date(p.endUtc).toISOString(), timeZone: TZ },
   };
+  if (p.isBlock) body.reminders = { useDefault: false, overrides: [] };
+  return body;
+}
+
+// A to-do's due text: "2026-12-14 10:00", "2026-12-14 (09:00)" with no time, or "2026-12-14 10:00–12:00" for a time block.
+export function dueText(item, defaultTime = ' (09:00)') {
+  if (item.end_time) return `${item.due_date} ${item.due_time || '09:00'}–${item.end_time}`;
+  return `${item.due_date}${item.due_time ? ' ' + item.due_time : defaultTime}`;
+}
+
+// Splits text into Telegram-sized messages, at blank lines where it can.
+export function splitMessage(text, max = 3800) {
+  const out = [];
+  let cur = '';
+  for (const block of String(text).split('\n\n')) {
+    if (block.length > max) {
+      if (cur) out.push(cur);
+      cur = '';
+      for (let k = 0; k < block.length; k += max) out.push(block.slice(k, k + max));
+    } else if (cur && cur.length + 2 + block.length > max) {
+      out.push(cur);
+      cur = block;
+    } else {
+      cur = cur ? cur + '\n\n' + block : block;
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
 }
 
 // Confirmation text sent back to Telegram after a save or edit.
@@ -56,9 +85,9 @@ export function describe(saved) {
   const i = saved.item;
   let s = `✅ [${saved.id}] ${i.category}: ${i.title}`;
   if (i.category === 'To do') {
-    s += `\nDue ${i.due_date}${i.due_time ? ' ' + i.due_time : ' (09:00)'} · ${i.priority} · ${i.action}`;
+    s += `\nDue ${dueText(i)} · ${i.priority} · ${i.action}`;
     if (saved.doneAt) s += `\nDone ${saved.doneAt}`;
-    else if (saved.plan) s += `\nReminder: ${fmtBrussels(saved.plan.alertUtc)}`;
+    else if (saved.plan && !saved.plan.isBlock) s += `\nReminder: ${fmtBrussels(saved.plan.alertUtc)}`;
   }
   if (i.category === 'Goals' && i.target_date) s += `\nTarget date: ${i.target_date}`;
   if (saved.goal) s += `\n→ Goal [${saved.goal.id}] ${saved.goal.title}`;
@@ -73,7 +102,7 @@ export function sectionMarkdown(item, id, doneAt = null, extra = []) {
   const lines = [`## [${id}] ${item.title}`];
   if (item.category === 'To do') {
     lines.push(`- Action: ${item.action || item.title}`);
-    lines.push(`- Due: ${item.due_date}${item.due_time ? ' ' + item.due_time : ''}`);
+    lines.push(`- Due: ${dueText(item, '')}`);
     lines.push(`- Priority: ${item.priority || ''}`);
   }
   if (item.category === 'Goals' && item.target_date) lines.push(`- Target date: ${item.target_date}`);

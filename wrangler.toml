@@ -9,6 +9,11 @@ binding = "task-capture-binding"
 database_name = "task-capture-db"
 database_id = "1d6f028d-23b3-44e7-9cd1-8d6b283b1e1c"
 
+# Friday summary: 15:00 and 16:00 UTC cover 17:00 Brussels in winter and summer;
+# the Worker sends only on the run that is 17:00 in Brussels.
+[triggers]
+crons = ["0 15,16 * * FRI"]
+
 # Secrets are set with `wrangler secret put <NAME>`, not here:
 #   TELEGRAM_BOT_TOKEN, TELEGRAM_USER_ID, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
 #   GOOGLE_REFRESH_TOKEN, ANTHROPIC_API_KEY, TELEGRAM_WEBHOOK_SECRET

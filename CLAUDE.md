@@ -43,6 +43,8 @@ Ideas, To do, Things to study, Goals. A To do needs due date, priority and actio
 ## Deploy
 `npx wrangler deploy`. Secrets via `wrangler secret put`: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_USER_ID`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `ANTHROPIC_API_KEY`, `TELEGRAM_WEBHOOK_SECRET`.
 `TELEGRAM_WEBHOOK_SECRET` must match the `secret_token` given to Telegram `setWebhook` (re-run `setWebhook` whenever the secret changes). The Worker rejects every update without it (fails closed), so set both before deploying.
+Bindings live in `wrangler.toml`: D1 `task-capture-binding`, Workers AI `AI` (voice), cron `0 15,16 * * FRI`.
+**Always deploy from this repo (`main`), never edit code or bindings in the Cloudflare dashboard.** A dashboard edit makes the live Worker drift from GitHub and the next deploy silently overwrites it. Change it here, merge, then deploy. To check what is live: `npx wrangler deployments list`.
 
 ## Conventions
 - Each `src` file starts with a one-line comment saying what it owns; keep it accurate.

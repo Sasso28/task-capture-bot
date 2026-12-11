@@ -1,5 +1,7 @@
 // D1 storage: schema plus every query the bot runs.
 
+import { brusselsDate } from './dates.js';
+
 export function db(env) {
   return env['task-capture-binding'];
 }
@@ -30,8 +32,21 @@ export async function ensureSchema(env) {
   if (!cols.includes('status')) adds.push(db(env).prepare("ALTER TABLE items ADD COLUMN status TEXT NOT NULL DEFAULT 'open'"));
   if (!cols.includes('done_at')) adds.push(db(env).prepare('ALTER TABLE items ADD COLUMN done_at TEXT'));
   if (adds.length) await db(env).batch(adds);
+  if (cols.includes('done')) await migrateDoneColumn(env);
   await ensureGoalColumn(env);
   schemaReady = true;
+}
+
+// The first deployed version kept done-ness in items.done (0/1) with done_at in milliseconds.
+// Moves each done row to status 'done' with a Brussels done_at date, then clears done so it runs once per row.
+// items.done is left in place, unused, because D1 cannot drop a column cheaply.
+export async function migrateDoneColumn(env) {
+  const rows = (await db(env).prepare('SELECT id, done_at FROM items WHERE done = 1').all()).results || [];
+  for (const r of rows) {
+    const doneAt = typeof r.done_at === 'number' ? brusselsDate(r.done_at) : r.done_at || null;
+    await db(env).prepare("UPDATE items SET status = 'done', done_at = ?, done = 0 WHERE id = ?").bind(doneAt, r.id).run();
+  }
+  return rows.length;
 }
 
 // Items saved before Goals have no goal_id column. Adds it once; existing rows stay unlinked.
@@ -93,11 +108,12 @@ export async function updateItemStatus(env, { id, status, doneAt, eventId }) {
     .run();
 }
 
-// Every item with its topic name, for /list and /search. A personal bot holds few enough items to filter in memory.
+// Every item with its topic name and the Drive file holding it, for /list, /search, /recap, /overdue, /topic and /week.
+// A personal bot holds few enough items to filter in memory.
 export async function listItemsWithTopics(env) {
   const res = await db(env)
     .prepare(
-      'SELECT items.id, items.category, items.title, items.data, items.status, items.done_at, items.created_at, topic_parts.display_name AS topic FROM items LEFT JOIN item_locations ON item_locations.item_id = items.id LEFT JOIN topic_parts ON topic_parts.category = item_locations.category AND topic_parts.topic_key = item_locations.topic_key AND topic_parts.part = 1'
+      'SELECT items.id, items.category, items.title, items.data, items.status, items.done_at, items.created_at, topic_parts.display_name AS topic, COALESCE(own_part.drive_file_id, items.drive_file_id) AS drive_file_id FROM items LEFT JOIN item_locations ON item_locations.item_id = items.id LEFT JOIN topic_parts ON topic_parts.category = item_locations.category AND topic_parts.topic_key = item_locations.topic_key AND topic_parts.part = 1 LEFT JOIN topic_parts AS own_part ON own_part.category = item_locations.category AND own_part.topic_key = item_locations.topic_key AND own_part.part = item_locations.part'
     )
     .all();
   return res.results || [];

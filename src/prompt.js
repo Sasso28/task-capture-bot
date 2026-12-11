@@ -19,7 +19,7 @@ INPUT
 
 OUTPUT
 Return ONLY a JSON object, with no other text:
-{"status":"ok"|"clarify","understood":null|"...","items":[{"category":"To do"|"Ideas"|"Things to study"|"Goals","category_clear":true|false,"title":"...","body":"...","priority":null|"High"|"Medium"|"Low","action":null|"...","due_date":null|"YYYY-MM-DD","due_time":null|"HH:MM","comments":null|"...","target_date":null|"YYYY-MM-DD","goal":null|"GOAL_ID","topic":"..."}]}
+{"status":"ok"|"clarify","understood":null|"...","items":[{"category":"To do"|"Ideas"|"Things to study"|"Goals","category_clear":true|false,"title":"...","body":"...","priority":null|"High"|"Medium"|"Low","action":null|"...","due_date":null|"YYYY-MM-DD","due_time":null|"HH:MM","end_time":null|"HH:MM","comments":null|"...","target_date":null|"YYYY-MM-DD","goal":null|"GOAL_ID","topic":"..."}]}
 
 Use these category labels exactly. Do not write questions. The app asks for missing information.
 
@@ -47,12 +47,13 @@ FIELDS FOR "To do" ITEMS
 - due_date: YYYY-MM-DD. If no year is given, use the earliest date on or after Today.
 - Resolve relative dates ("tomorrow", "next Friday", "mañana", "el viernes") from Today.
 - due_time: 24-hour HH:MM, or null.
+- end_time: 24-hour HH:MM when the message gives a time range ("from 10 to 12"), or null. Read "12 AM" or "12:00" as the end of a daytime range as 12:00 (noon).
 
 FIELDS FOR "Ideas" AND "Things to study" ITEMS
-- action, due_date, due_time and priority are null.
+- action, due_date, due_time, end_time and priority are null.
 
 FIELDS FOR "Goals" ITEMS
-- action, due_date, due_time and priority are null.
+- action, due_date, due_time, end_time and priority are null.
 - target_date: YYYY-MM-DD if the message gives a deadline, otherwise null. Never invent one.
   A month means its last day ("by June" is the next 30 June on or after Today). "This year" means 31 December.
 - target_date is null for every other category.
@@ -68,6 +69,8 @@ STATUS
 
 GENERAL RULES
 - One message can contain several items. Make one item per separate task, idea or topic, each with its own category and category_clear.
+- A message that names several days (for example "every day next week except Wednesday the 25th") gives one To do item per listed day, each with its own due_date. Leave out the days the message excludes.
+- If the message says "every day" or "daily" and names no weekend day, use Monday to Friday only. Include Saturday or Sunday only when the message names it.
 - The message may contain speech filler ("eh", "um", "o sea", "bueno"). Remove it.
 - Polish the wording, but do not add facts. Write title and body in the language of the message.
 - title: a short polished label. body: the fuller text, or "" if the title says it all.

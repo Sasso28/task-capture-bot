@@ -1,4 +1,4 @@
-// task-capture-bot: Telegram -> Claude (extraction) -> Google Drive (files) + Google Calendar (reminders)
+// task-capture-bot: Telegram -> Claude (extraction) -> Google Drive (files) + Google Calendar (reminders); Friday summary cron.
 // Bindings and secrets expected on the Worker:
 //   D1:      "task-capture-binding"
 //   Secrets: TELEGRAM_BOT_TOKEN, TELEGRAM_USER_ID, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
@@ -8,7 +8,7 @@
 
 import { ensureSchema, markProcessed } from './db.js';
 import { send } from './telegram.js';
-import { handleMessage } from './commands.js';
+import { handleMessage, sendWeeklySummary } from './commands.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -30,6 +30,15 @@ export default {
     // Answer Telegram immediately; do the work in the background.
     ctx.waitUntil(processUpdate(env, update).catch((err) => console.error(err)));
     return new Response('ok');
+  },
+
+  // Cron trigger (wrangler.toml) for the Friday summary. Only the run at 17:00 Brussels sends (see isSummaryTime).
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(
+      ensureSchema(env)
+        .then(() => sendWeeklySummary(env))
+        .catch((err) => console.error('[summary] failed', err))
+    );
   },
 };
 

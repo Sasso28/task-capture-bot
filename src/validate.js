@@ -14,6 +14,9 @@ export function validate(p) {
     if (!i.due_date) questions.push(`When is "${i.title}" due?`);
     if (!i.priority) questions.push(`What priority is "${i.title}" (High, Medium or Low)?`);
     if (!i.action) questions.push(`What is the action for "${i.title}"?`);
+    // A time block (end_time) needs a start before its end.
+    if (i.end_time && !i.due_time) questions.push(`What time does "${i.title}" start?`);
+    if (i.end_time && i.due_time && i.end_time <= i.due_time) questions.push(`What time does "${i.title}" end?`);
   }
   // Older replies put the flag at the top level; keep asking in that case too.
   if (p.category_clear === false && !items.some((i) => i.category_clear === false)) {

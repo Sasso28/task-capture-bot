@@ -3,7 +3,6 @@ main = "src/index.js"
 compatibility_date = "2026-11-01"
 
 # D1 binding used by src/db.js as env["task-capture-binding"].
-# TODO: fill in from the Cloudflare dashboard (Workers & Pages -> D1) or `wrangler d1 list`.
 [[d1_databases]]
 binding = "task-capture-binding"
 database_name = "task-capture-db"

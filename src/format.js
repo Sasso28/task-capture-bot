@@ -113,3 +113,8 @@ export function sectionMarkdown(item, id, doneAt = null, extra = []) {
   if (item.comments) lines.push('', `Comments: ${item.comments}`);
   return lines.join('\n') + '\n\n';
 }
+
+// Shown above the reply to a voice note: Claude's rebuilt text, or the raw transcript if there is none.
+export function voicePrefix(heard, understood) {
+  return understood ? `🎙️ Understood: "${understood}"\n\n` : `🎙️ Heard: "${heard}"\n\n`;
+}

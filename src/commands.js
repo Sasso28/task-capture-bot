@@ -1,12 +1,13 @@
-// Message router and command handlers: /help, /list, /search, /recap, /overdue, /topic, /week, /done, /undone, /edit, /delete,
-// exit//cancel, goal commands, plain captures, and the Friday summary.
+// Message router and command handlers: voice notes, /help, /list, /search, /recap, /overdue, /topic, /week, /done, /undone,
+// /edit, /delete, exit//cancel, goal commands, plain captures, and the Friday summary.
 
 import { send } from './telegram.js';
 import { CATEGORIES } from './prompt.js';
 import { resolveTopic } from './topics.js';
 import { todayBrussels, brusselsDate, weekRange, isSummaryTime } from './dates.js';
 import { extract } from './extract.js';
-import { describe, splitMessage } from './format.js';
+import { describe, splitMessage, voicePrefix } from './format.js';
+import { voiceMedia, voiceText } from './voice.js';
 import { accessToken } from './google/auth.js';
 import { saveItem, editItem, deleteItem, setStatus, linkItem } from './items.js';
 import { findItem, getPending, setPending, clearPending, listTopicNames, listItemsWithTopics, listActiveGoals, listLinkedItems, setItemData } from './db.js';
@@ -16,6 +17,7 @@ import { GOALS, LINKABLE, STATUS_CATEGORIES, activeGoals, cleanGoalLink, goalLis
 const CLARIFY_TTL_MS = 24 * 3600 * 1000;
 
 const HELP = `Send me a task, idea, thing to study or goal, in English or Spanish.
+You can also send a voice note.
 
 Goals:
 /goals: your active goals and their progress
@@ -58,7 +60,8 @@ export async function handleMessage(env, msg) {
   const chatId = msg.chat.id;
   const text = (msg.text || '').trim();
 
-  if (!text) return send(env, chatId, 'Please send text. Voice notes are not supported yet.');
+  if (voiceMedia(msg)) return handleVoice(env, chatId, msg);
+  if (!text) return send(env, chatId, 'Please send text or a voice note.');
   if (text === '/start' || text === '/help') return send(env, chatId, HELP);
   // First word, without a "@botname" suffix Telegram adds in menus.
   const cmd = text.split(/\s+/)[0].toLowerCase().replace(/@\w+$/, '');
@@ -90,7 +93,14 @@ async function handleCancel(env, chatId) {
   return send(env, chatId, live ? '🚫 Dropped. Nothing was saved.' : 'There is nothing to drop right now.');
 }
 
-async function handleCapture(env, chatId, text) {
+async function handleVoice(env, chatId, msg) {
+  const res = await voiceText(env, msg);
+  if (res.reply) return send(env, chatId, res.reply);
+  return handleCapture(env, chatId, res.text, { voice: true });
+}
+
+// voice: the text is a Whisper transcript, so Claude rebuilds it and the reply shows what it understood.
+async function handleCapture(env, chatId, text, { voice = false } = {}) {
   // If a clarification is pending (and not expired), this message is the answer.
   const pend = await getPending(env);
   let input = text;
@@ -100,19 +110,22 @@ async function handleCapture(env, chatId, text) {
 
   const today = todayBrussels();
   const goals = await activeGoals(env);
-  const result = await extract(env, input, today, undefined, await topicsByCategory(env), goals);
+  const result = await extract(env, input, today, undefined, await topicsByCategory(env), goals, { voice });
+  const prefix = voice ? voicePrefix(text, result.understood) : '';
 
   if (result.status === 'clarify') {
-    await setPending(env, input, result.questions, Date.now() + CLARIFY_TTL_MS);
+    // Keep the rebuilt text, not the raw transcript, for the follow-up answer.
+    const original = voice && result.understood ? input.replace(text, result.understood) : input;
+    await setPending(env, original, result.questions, Date.now() + CLARIFY_TTL_MS);
     return sendAll(
       env,
       chatId,
-      'I need a bit more information:\n' + bullets(result.questions) + '\n\nReply with the details in one message, or send "exit" to drop this.'
+      prefix + 'I need a bit more information:\n' + bullets(result.questions) + '\n\nReply with the details in one message, or send "exit" to drop this.'
     );
   }
 
   await clearPending(env);
-  if (!result.items.length) return sendAll(env, chatId, "I couldn't find anything to save. Try rephrasing.");
+  if (!result.items.length) return sendAll(env, chatId, prefix + "I couldn't find anything to save. Try rephrasing.");
 
   const token = await accessToken(env);
   const saved = [];
@@ -122,7 +135,7 @@ async function handleCapture(env, chatId, text) {
     const topic = await resolveTopic(env, item.category, item.topic, item.title);
     saved.push(await saveItem(env, token, item, today, topic));
   }
-  return sendAll(env, chatId, saved.map(describe).join('\n\n'));
+  return sendAll(env, chatId, prefix + saved.map(describe).join('\n\n'));
 }
 
 async function handleDelete(env, chatId, text) {

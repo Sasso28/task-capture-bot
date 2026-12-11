@@ -14,16 +14,15 @@ Personal Telegram bot that turns short messages (English or Spanish) into saved 
 Ideas, To do, Things to study, Goals. A To do needs due date, priority and action, or the bot asks (`src/validate.js`). Unclear category also triggers a question.
 
 ## Commands
-On main: `/help` (`/start`), `/edit ID instruction`, `/delete ID`, `exit` or `/cancel`. Any other text is a capture.
-With PR #2 (not on main yet): `/list [ideas|study|done|all]`, `/search words`, `/done ID`, `/undone ID`, `/doing ID` (study items), and Goals: `/goals`, `/goal ID`, `/link ITEM GOAL`, `/unlink ITEM`, `/progress GOAL N`. Goal progress = done linked / total linked; manual % only when nothing is linked. Done to-dos keep their Calendar event with ✅ in the title.
+`/help` (`/start`), `/edit ID instruction`, `/delete ID`, `exit` or `/cancel`, `/list [ideas|study|done|all]`, `/search words`, `/done ID`, `/undone ID`, `/doing ID` (study items), and Goals: `/goals`, `/goal ID`, `/link ITEM GOAL`, `/unlink ITEM`, `/progress GOAL N`. Any other text is a capture. Goal progress = done linked / total linked; manual % only when nothing is linked. Done to-dos keep their Calendar event with ✅ in the title.
 
 ## File map (`src/`)
-- `index.js`: Worker entry; webhook, update dedup, calls the router.
+- `index.js`: Worker entry; webhook secret check, update dedup, calls the router.
 - `commands.js`: message router, command handlers, clarification flow.
 - `prompt.js`: model, categories and system prompt (the file edited most often).
 - `extract.js`: calls Claude and parses its JSON.
 - `validate.js`: code-side required-field and category checks.
-- `items.js`: save/edit/delete (and with PR #2, status and goal links) across Drive, Calendar and D1.
+- `items.js`: save/edit/delete, status changes and goal links across Drive, Calendar and D1.
 - `db.js`: D1 schema and every query.
 - `topics.js`: topic naming, key normalization, topic lookup.
 - `topic-files.js`: Drive topic file sections, parts and per-topic locks.
@@ -31,18 +30,19 @@ With PR #2 (not on main yet): `/list [ideas|study|done|all]`, `/search words`, `
 - `dates.js`: Brussels time helpers and reminder rules.
 - `telegram.js`: Bot API calls.
 - `google/auth.js`, `google/drive.js`, `google/calendar.js`: OAuth refresh and API wrappers.
-- PR #2 adds `listing.js` (/list and /search text) and `goals.js` (goal progress and display).
+- `listing.js`: /list and /search text.
+- `goals.js`: goal progress and display.
 
 ## Tests
-`npm test` (node --test, `test/*.test.js`, D1 faked by `test/fake-d1.js` in PR #2). No network needed.
+`npm test` (node --test, `test/*.test.js`, D1 faked by `test/fake-d1.js`). No network needed.
 
 ## Deploy
-`npx wrangler deploy`. Secrets via `wrangler secret put`: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_USER_ID`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `ANTHROPIC_API_KEY`.
-With PR #1: also `TELEGRAM_WEBHOOK_SECRET`, and re-run Telegram `setWebhook` with the same value as `secret_token`. The Worker rejects every update without it (fails closed), so set both before deploying.
+`npx wrangler deploy`. Secrets via `wrangler secret put`: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_USER_ID`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `ANTHROPIC_API_KEY`, `TELEGRAM_WEBHOOK_SECRET`.
+`TELEGRAM_WEBHOOK_SECRET` must match the `secret_token` given to Telegram `setWebhook` (re-run `setWebhook` whenever the secret changes). The Worker rejects every update without it (fails closed), so set both before deploying.
 
 ## Conventions
 - Each `src` file starts with a one-line comment saying what it owns; keep it accurate.
 - All D1 queries live in `db.js`; all model instructions live in `prompt.js`.
-- Status changes go through `items.setStatus` (PR #2); don't update `items.status` elsewhere.
+- Status changes go through `items.setStatus`; don't update `items.status` elsewhere.
 - Pure helpers stay free of I/O so they can be unit tested; add tests with each feature.
 - Bot replies are short plain text; Telegram messages must stay under 4096 characters.

@@ -52,3 +52,17 @@ Bindings live in `wrangler.toml`: D1 `task-capture-binding`, Workers AI `AI` (vo
 - Status changes go through `items.setStatus`; don't update `items.status` elsewhere.
 - Pure helpers stay free of I/O so they can be unit tested; add tests with each feature.
 - Bot replies are short plain text; Telegram messages must stay under 4096 characters.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `Sasso28/task-capture-bot`, managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

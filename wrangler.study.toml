@@ -15,7 +15,7 @@ compatibility_date = "2026-11-01"
 [[d1_databases]]
 binding = "study-cards-binding"
 database_name = "study-cards-db"
-database_id = "REPLACE-WITH-D1-ID"
+database_id = "d754c824-fb8f-495f-90e9-56e83adaca52"
 
 # Runs at 16:00 and 17:00 UTC. study/index.js sends only when Brussels hour is 18,
 # which covers summer time (16 UTC) and winter time (17 UTC).

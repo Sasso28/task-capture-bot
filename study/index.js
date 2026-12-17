@@ -7,11 +7,7 @@ import { isSendHour } from './schedule.js';
 import { listStudyFiles, fetchSource } from './drive.js';
 import { generateSet } from './generate.js';
 import { ensureStudySchema, getSetForDay, insertSet, getLastUsed, markUsed, deleteSetsBefore } from './db.js';
-
-// Wired in the link-page task; until then every request is a plain 404.
-async function handleFetch() {
-  return new Response('Not found', { status: 404 });
-}
+import { handleLinkRequest } from './page.js';
 
 // Only the run whose Brussels hour is 18 does work; the other cron run exits before any Google call.
 async function runStudy(env) {
@@ -41,7 +37,7 @@ async function runStudy(env) {
 }
 
 export default {
-  fetch: handleFetch,
+  fetch: (request, env) => handleLinkRequest(request, env),
   scheduled(event, env, ctx) {
     ctx.waitUntil(runStudy(env));
   },

@@ -37,6 +37,15 @@ Ideas, To do, Things to study, Goals. A To do needs due date, priority and actio
 - `listing.js`: /list, /search, /recap, /overdue, /topic, /week and Friday summary text.
 - `goals.js`: goal progress and display.
 
+## File map (`study/`, separate Worker `study-cards`, config `wrangler.study.toml`)
+- `index.js`: Worker entry; `scheduled()` runs the daily study run (only the 18:00 Brussels hour does work); `fetch` forwards to the link page.
+- `daily.js`: the daily run (pick document, make set, save hashed token, send link); all I/O via injected deps.
+- `drive.js`: study folder listing and file reading (Google Docs export, PDF bytes, text).
+- `generate.js`, `prompt.js`, `validate-set.js`: Claude request, model instructions, and set parsing/validation (10 cards, 10 questions).
+- `pick.js`, `limits.js`, `schedule.js`, `token.js`, `message.js`: document rotation, size caps, Brussels hour guard, link token/hash/expiry, link message.
+- `db.js`: study D1 schema and every study query (`daily_sets`, `files_used`).
+- `page.js`: the link page HTML, its security headers, and the `GET /s/<token>` handler.
+
 ## Tests
 `npm test` (node --test, `test/*.test.js`, D1 faked by `test/fake-d1.js`). No network needed.
 
@@ -44,6 +53,7 @@ Ideas, To do, Things to study, Goals. A To do needs due date, priority and actio
 `npx wrangler deploy`. Secrets via `wrangler secret put`: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_USER_ID`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `ANTHROPIC_API_KEY`, `TELEGRAM_WEBHOOK_SECRET`.
 `TELEGRAM_WEBHOOK_SECRET` must match the `secret_token` given to Telegram `setWebhook` (re-run `setWebhook` whenever the secret changes). The Worker rejects every update without it (fails closed), so set both before deploying.
 Bindings live in `wrangler.toml`: D1 `task-capture-binding`, Workers AI `AI` (voice), cron `0 15,16 * * FRI`.
+Study Worker (`study-cards`): `npx wrangler deploy --config wrangler.study.toml`. Secrets (same `wrangler secret put ... --config wrangler.study.toml`): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_USER_ID`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` (needs Drive read access), `ANTHROPIC_API_KEY`, `STUDY_FOLDER_ID`, `STUDY_BASE_URL`. Bindings in `wrangler.study.toml`: D1 `study-cards-binding`, cron `0 16,17 * * *`. Deploy it from `main` too.
 **Always deploy from this repo (`main`), never edit code or bindings in the Cloudflare dashboard.** A dashboard edit makes the live Worker drift from GitHub and the next deploy silently overwrites it. Change it here, merge, then deploy. To check what is live: `npx wrangler deployments list`.
 
 ## Conventions

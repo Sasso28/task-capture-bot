@@ -43,6 +43,10 @@ export async function fetchSource(token, file) {
   }
 
   if (kind === 'pdf') {
+    // Check the size Drive reports before downloading, so an oversize file is never held in memory.
+    const meta = await gapi(token, `${DRIVE}/${encodeURIComponent(file.id)}?fields=size`);
+    const declared = checkSize('pdf', Number(meta.size));
+    if (!declared.ok) return { skip: declared.reason };
     const bytes = new Uint8Array(await (await media(token, file.id, '?alt=media')).arrayBuffer());
     const size = checkSize('pdf', bytes.byteLength);
     if (!size.ok) return { skip: size.reason };

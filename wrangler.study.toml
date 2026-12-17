@@ -1,0 +1,23 @@
+# Daily study-cards Worker (separate from the bot in wrangler.toml).
+# Deploy from main only, like the bot. Never edit in the Cloudflare dashboard.
+#
+# Secrets are set with `wrangler secret put <NAME> --config wrangler.study.toml`:
+#   TELEGRAM_BOT_TOKEN, TELEGRAM_USER_ID, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
+#   GOOGLE_REFRESH_TOKEN (must include Drive read access), ANTHROPIC_API_KEY,
+#   STUDY_FOLDER_ID, STUDY_BASE_URL
+
+name = "study-cards"
+main = "study/index.js"
+compatibility_date = "2026-11-01"
+
+# D1 binding for study tables (daily_sets, files_used). Replace the placeholder
+# with the database_id printed by `wrangler d1 create study-cards-db`.
+[[d1_databases]]
+binding = "study-cards-binding"
+database_name = "study-cards-db"
+database_id = "REPLACE-WITH-D1-ID"
+
+# Runs at 16:00 and 17:00 UTC. study/index.js sends only when Brussels hour is 18,
+# which covers summer time (16 UTC) and winter time (17 UTC).
+[triggers]
+crons = ["0 16,17 * * *"]
